@@ -3,38 +3,44 @@ title: Mouse support
 description: Select and copy text, follow links, scroll wide blocks, and click the buttons on code blocks, diagrams, and details.
 ---
 
-## Select and copy
+You can use the mouse in mddog as you would in a browser: scroll, select text, follow links, and click buttons.
 
-In the viewer, drag to select text with your mouse, or double-click a word. Press `Cmd-c` (`Super-c` on Linux) to then copy the selection.
+## Text selection
 
-<SelectPreview className="my-6" />
+Drag with your mouse to select text or double-click a word to select it. To copy the text, press `Cmd-c` (`Super-c` on Linux).
 
-To copy automatically on text selection, set [`copy_on_select`](/docs/config#copy_on_select) in your config.
+<SelectPreview className="my-6 max-w-xl" />
 
-Copies go to the desktop clipboard and also to your terminal over OSC 52 so they work over SSH, too. On Linux, mddog copies with `wl-copy`, `xclip` or `xsel`, whichever is installed. See [Compatibility](/docs/compatibility) for caveats around this feature with certain terminals.
+To copy text as soon as you select it, set [`copy_on_select`](/docs/config#copy_on_select) to true in your mddog config file.
+
+mddog sends each copy to the system clipboard and to the terminal over OSC 52, so copying also works over SSH.
+
+On Linux, mddog copies with `wl-copy`, `xclip`, or `xsel`, whichever is installed. See [Compatibility](/docs/compatibility) for caveats around this feature with certain terminals.
 
 ## Links
 
-You can click a link to follow it. Each link type behaves differently:
+Point at a link to see where it goes in the status bar. Click it to follow it. What happens depends on the link:
 
-- A web link opens in your browser, and a `mailto:` link in your mail app. Over SSH, a click copies it, and your terminal's own link click, such as Cmd-click, opens it on your machine. The status row names that click when you point at a link. See [`open_links`](/docs/config#open_links)
+- A web link opens in your browser, and a `mailto:` link in your mail app. Over SSH, a click copies it, and your terminal's own link click, such as Cmd-click, opens it on your machine. The status bar names that click when you point at a link. See [`open_links`](/docs/config#open_links)
 - A `#heading` link scrolls to that heading
 - A relative link to a `.md` or `.markdown` file (or another type in [`file_list.extensions`](/docs/config#file-list-extensions)) opens it in mddog, at the heading if the link names one
-- A link to a folder opens its `README.md` or `README.markdown`, as GitHub does
+- A link to a directory opens its `README.md` or `README.markdown`, as GitHub does
 
-To come back, press `Backspace` or `Ctrl-o`.
+To return to the previous file, press `Backspace` or `Ctrl-o`.
 
-### Safety guardrails
+<LinksPreview className="my-6 max-w-xl" />
 
-- A link opens only Markdown files, and only inside the current repo
-- With no repo, the limit is your home folder, or the file's own folder when it's outside your home folder. A link to any other local file won't work and will show a notice
-- Links with other schemes, such as `javascript:`, also do nothing
+### Safety limits for local links
 
-## Copy a code block
+- A local link opens only Markdown files, and only inside the current Git repo
+- With no repo, the limit is your home directory, or the file's own directory when it's outside your home directory
+- A link to any other local file, or with another scheme such as `javascript:`, won't open
 
-Each code block has a copy button in its top right corner. Click it to copy the code. The button turns into a green check for two seconds, and the status bar says what you copied.
+## Code blocks
 
-<CodeCopyPreview className="my-6" />
+Each code block has a copy button in its top right corner. Click it to copy the code.
+
+<CodeCopyPreview className="my-6 max-w-xl" />
 
 To copy the whole file's Markdown source instead, press `c`.
 
@@ -42,23 +48,24 @@ To copy the whole file's Markdown source instead, press `c`.
 
 A code block or table wider than the page can be scrolled horizontally, like in the browser.
 
-<WideTablePreview className="my-6" />
+<WideTablePreview className="my-6 max-w-xl" />
 
-You have many options to scroll:
+To scroll one:
 
 - `Shift` + mouse wheel, or a sideways wheel, scrolls the block under the pointer
 - `h` and `l` (or `Left` and `Right`) scroll every wide block on screen
 - Drag the scroll bar
-- Press `w` to wrap long lines in code blocks instead
+
+Alternatively, press `w` to wrap long lines in code blocks instead.
 
 ## Diagrams
 
 A Mermaid diagram has two buttons in its top right corner:
 
-- The expand button shows the diagram alone, scaled to fill the screen. Press `Esc` or click to go back
+- The expand button shows the diagram alone, scaled to fill the screen
 - The copy button copies the diagram's Mermaid source
 
-<DiagramButtonsPreview className="my-6" />
+<DiagramButtonsPreview className="my-6 max-w-xl" />
 
 A diagram wider than the page shrinks to fit and gets a zoom bar. Zoom in, then drag inside the diagram to pan.
 
@@ -66,9 +73,9 @@ A diagram wider than the page shrinks to fit and gets a zoom bar. Zoom in, then 
 
 Click the summary of a `<details>` block to open or close it.
 
-<DetailsPreview className="my-6" />
+<DetailsPreview className="my-6 max-w-xl" />
 
 ## Other clicks
 
 - Click an entry in the table of contents to jump to it. See [Table of contents](/docs/table-of-contents)
-- Click a key in the status bar to run it
+- Click a key hint in the status bar to run that key

@@ -7,8 +7,6 @@ description: The config file and every key in it.
 
 To change a default setting, create a config file `~/.config/mddog/config.toml`. (If `XDG_CONFIG_HOME` is set, use `$XDG_CONFIG_HOME/mddog/config.toml` instead.)
 
-mddog ignores a key it doesn't know, and uses the default for a choice or a built-in theme name it doesn't know, such as a theme from a newer release. It names them in the status row once the row is free, so a config synced from a machine with a newer version still works. A wrong type, a bad number, or a missing theme file stops mddog with an error that names the line and the key.
-
 This is a config with every key at its default value:
 
 ```toml title="~/.config/mddog/config.toml"
@@ -31,54 +29,48 @@ narrow_position = "bottom"
 show_by_default = true
 ```
 
-In your own config, you only need to set the keys you want to change.
+In your own config, you only need to set the keys you want to change. mddog reads the config only at startup, so restart mddog after you change the config.
 
-After making a change, restart mddog to see it since mddog reads the config only at startup.
+<Callout title="Tip" type="idea">
+If you update your mddog config file with a new setting but mddog doesn't recognize it, check that your mddog version is up to date. The config file format changes with new releases, and mddog ignores keys it doesn't know.
+</Callout>
 
 ## `theme`
 
 This value sets the page's colors and fonts.
 
-The value can be one theme, which mddog always uses:
+The value can be one theme, like `theme = "github-dark"`.
 
-```toml
-theme = "github-dark"
-```
+Or it can be a `light` and `dark` pair, like `theme = "light:obsidian-light,dark:obsidian-dark"`. When this is set, the theme:
 
-Or it can be a `light` and `dark` pair:
+- **On macOS:** follows the [macOS appearance](https://support.apple.com/guide/mac-help/mchl52e1c2d2/mac) setting. Light mode automatically uses the `light` theme, and dark mode the `dark` theme
+- **On Linux:** follows the terminal's light or dark mode
+- **Claude Code plugin:** follows the desktop's setting
 
-```toml
-theme = "light:obsidian-light,dark:obsidian-dark"
-```
-
-With a pair, mddog follows the [macOS appearance](https://support.apple.com/en-bh/guide/mac-help/mchl52e1c2d2/mac): light mode automatically uses the `light` theme, and dark mode the `dark` theme.
-
-On Linux, mddog follows the terminal's light or dark mode instead. The Claude Code plugin follows the desktop's setting.
-
-A theme is a built-in name or a path to a custom theme file.
+A theme can be a built-in name or a path to a custom theme file:
 
 - Built-in themes include `github-light`, `github-dark`, `obsidian-light`, and `obsidian-dark`
-- A theme file is any value that ends in `.css` or has a `/` in it. A relative path starts from the config folder, and `~/` is your home folder
+- A theme file is any value that ends in `.css` or has a `/` in it. A relative path starts from the config directory, and `~/` is your home directory
 
-`T` in mddog [switches themes](/docs/themes#switch-themes) and saves the one you pick here.
+You can also press `T` in mddog to [switch themes](/docs/themes#switch-themes). The theme you save there is written to this key.
 
 See [Themes](/docs/themes) for more about themes and how to make your own.
 
 ## `copy_on_select`
 
-In the viewer, you can select text by dragging it with the mouse or double-clicking to select a word.
+When viewing a Markdown file in mddog, you can select text by dragging it with the mouse or double-clicking to select a word. See [Mouse support](/docs/mouse#text-selection).
 
-By default, `copy_on_select` is set to `false`: selecting text only highlights it, and `Cmd-c` copies it (`Super-c` on Linux).
+By default, `copy_on_select` is `false`: selecting text only highlights it, and `Cmd-c` (`Super-c` on Linux) copies it.
 
-When set to `true`, mddog automatically copies to clipboard the text you select. `Cmd-c` might not always work in certain terminals (such as iTerm2), so this option is a good workaround.
+When it's `true`, mddog copies the text as soon as you select it. Some terminals, such as iTerm2, keep `Cmd-c` for themselves, so this option is a good workaround there. See [Compatibility](/docs/compatibility).
 
 ## `callouts`
 
 This value sets how mddog reads a quote that starts with `[!kind]`.
 
-The default, `"github"`, shows what github.com shows: GitHub's five [alerts](https://github.blog/changelog/2023-12-14-new-markdown-extension-alerts-provide-distinctive-styling-for-significant-content/), and a plain quote for anything else.
+The default, `"github"`, shows what GitHub.com shows: the five [alerts](https://github.blog/changelog/2023-12-14-new-markdown-extension-alerts-provide-distinctive-styling-for-significant-content/) or an unstyled quote for anything else.
 
-Set it to `"obsidian"` to read callouts as [Obsidian](https://help.obsidian.md/callouts) does, with titles, aliases, fold markers and nesting:
+Set it to `"obsidian"` to read callouts [as Obsidian does](https://help.obsidian.md/callouts), with titles, aliases, fold markers, and nesting:
 
 ```md
 > [!faq]- A folded callout with a title
@@ -89,7 +81,7 @@ Set it to `"obsidian"` to read callouts as [Obsidian](https://help.obsidian.md/c
 
 The command that opens web and mail links, from a click or a [link label](/docs/keys#links-and-buttons). mddog adds the link as the last argument. To put it somewhere else, write `{url}` where it goes.
 
-The default, `["open"]` on macOS or `["xdg-open"]` on Linux, opens the link on the machine where mddog runs. When you use mddog on another machine, such as over SSH or a remote terminal session, that machine isn't the one in front of you. Set a command that sends the link back to the machine you sit at:
+The default, `["open"]` on macOS or `["xdg-open"]` on Linux, opens the link on the machine where mddog runs. When you use mddog on another machine, such as over SSH, you can send the link back to the machine you sit at with:
 
 ```toml
 open_command = ["sh", "-c", "printf '%s\\n' \"$0\" | ssh my-laptop 'read -r u && open \"$u\"'", "{url}"]
@@ -97,9 +89,12 @@ open_command = ["sh", "-c", "printf '%s\\n' \"$0\" | ssh my-laptop 'read -r u &&
 
 That needs SSH from the remote machine back to yours. Without that, leave [`open_links`](#open_links) at `"auto"`, which lets your terminal open links over SSH.
 
-If the command fails within 30 seconds, the status row shows the last line of its error output. If the command isn't installed, mddog copies the link instead. If your command runs an app on this machine and waits for it, add `2>/dev/null` to it, so the app's log doesn't collect in mddog's temp file.
+If the command isn't installed, mddog copies the link instead.
 
+<Callout title="Treat links as untrusted" type="warn">
 The link comes from the file you're reading, so treat it as untrusted. Never pass it to `ssh` as an argument, as in `["ssh", "my-laptop", "open"]`: `ssh` joins its arguments into a shell command on the other machine, so a link with `;` or `$(...)` in it would run commands there. The command above sends the link as input instead.
+</Callout>
+
 
 ## `open_links`
 
@@ -113,11 +108,11 @@ With `"terminal"`, mddog marks each link as an [OSC 8](https://ghostty.org/docs/
 open_links = "terminal"
 ```
 
-Terminals open these links with a modifier click, and the status row names it when you point at a link. See [`link_click`](#link_click). A terminal that ties images to the text under them may show a blank box over each link.
+Terminals open these links with a modifier click, and the status bar names it when you point at a link. See [`link_click`](#link_click). A terminal that ties images to the text under them may show a blank box over each link.
 
 ## `link_click`
 
-The click that opens a link in your terminal, which the status row names when [`open_links`](#open_links) is `"terminal"`, as in `Shift-click opens https://example.com`.
+The click that opens a link in your terminal, which the status bar names when [`open_links`](#open_links) is `"terminal"`, as in `Shift-click opens https://example.com`.
 
 By default, mddog asks the terminal its name and picks that terminal's default click while an app reads the mouse:
 
@@ -164,10 +159,10 @@ The `[file_list.preview]` table sets where the [file list](/docs/file-list) show
 
 | Key | Default | Description |
 |---|---|---|
-| `position` | `"right"` | Where the preview lives: `"right"`, `"left"`, `"top"`, or `"bottom"` of the list |
-| `size` | `"50%"` | Cells (like `80`), or a percentage of the width (or height, when above or below) |
+| `position` | `"right"` | Which side of the list the preview goes on: `"right"`, `"left"`, `"top"`, or `"bottom"` |
+| `size` | `"50%"` | A number of cells (like `80`), or a percentage of the width (or the height, when above or below) |
+| `narrow_columns` | `120` | A window narrower than this many columns counts as narrow |
 | `narrow_position` | `"bottom"` | Where the preview goes in a narrow window: a position, or `"hidden"` |
-| `narrow_columns` | `120` | A window narrower than this many columns is considered narrow |
 | `narrow_size` | same as `size` | The preview's size in a narrow window |
 | `show_by_default` | `true` | `false` starts with the preview hidden |
 
@@ -177,16 +172,15 @@ For example, to keep the preview below the file list, 15 rows tall:
 [file_list.preview]
 position = "bottom"
 size = 15
-narrow_position = "bottom"
 ```
 
 The file list always keeps at least 40 columns beside the preview, or 10 rows above or below it. A preview that would get fewer than 30 columns, or 8 rows, is hidden.
 
 ## Font smoothing
 
-mddog automatically applies font smoothing if your macOS system does. On Linux, it always does. This makes text look better on some displays, but it can make it blurry on others.
+On macOS, mddog smooths text when the system setting does. On Linux, it always smooths text. Smoothing makes text look better on some displays and blurry on others.
 
-To turn font smoothing off for macOS and mddog, run this and then restart mddog:
+To turn font smoothing off for macOS and mddog, run this, then restart mddog:
 
 ```sh
 defaults write -g AppleFontSmoothing -int 0

@@ -1,32 +1,35 @@
 ---
 title: Usage
-description: The ways to start mdd, from a file, a folder, or standard input.
+description: Start mdd with a file, a directory, or standard input.
 ---
 
 ```sh
-mdd                 # list Markdown files in the current directory to pick from
-mdd README.md       # view a file
-mdd docs            # pick from the Markdown files in a folder
-cat notes.md | mdd  # view standard input
+mdd                          # pick from the Markdown files in the current repo or directory
+mdd README.md                # view a specific file
+mdd docs                     # pick from the Markdown files in a specific directory
+cat notes.md | mdd           # view standard input
+cat note1.md note2.md | mdd  # view several files as one page
 ```
 
-## View a file
+## View a Markdown file
 
 Run `mdd FILE` to open a file.
 
-If a name has spaces, put quotes around it. If a name starts with `-`, write `./-name.md` or `mdd -- -name.md`.
+If a name has spaces, put quotes around it. If a name starts with `-`, run `mdd ./-name.md` or `mdd -- -name.md`.
 
-mddog opens only local files. To view a file on the web, download it first:
+`mdd` opens one file at a time. To read several files as one page, pipe them in, as in `cat note1.md note2.md | mdd`.
+
+mddog opens only local files. To view a file from the web, pipe it in:
 
 ```sh
 curl -sL https://example.com/README.md | mdd
 ```
 
-## Pick a file
+## Pick a Markdown file
 
-Run `mdd` with no file to pick from a [file list](/docs/file-list) of Markdown files in the current directory or Git repo. Use the arrow keys to select a file, then press `Enter` to open it.
+Run `mdd` with no file to pick from a [file list](/docs/file-list) of Markdown files in the current Git repo or directory. Select a file, then press `Enter` to open it.
 
-Run `mdd FOLDER` to list the files in a specific folder instead.
+Run `mdd DIRECTORY` to list the Markdown files in a specific directory instead.
 
 ## Read standard input
 
@@ -37,7 +40,7 @@ cat notes.md | mdd
 gh pr view 123 --json body -q .body | mdd
 ```
 
-You can also run `mdd -` with nothing piped in, then type Markdown on the fly, and press `Ctrl-D` to view it.
+You can also run `mdd -` with nothing piped in, type Markdown, then press `Ctrl-D` to view it.
 
 ## Options
 
@@ -46,3 +49,7 @@ You can also run `mdd -` with nothing piped in, then type Markdown on the fly, a
 | `-h`, `--help` | Show the help |
 | `-V`, `--version` | Show the version |
 | `--` | Treat every argument after it as a file name |
+
+## In the viewer
+
+Once mddog opens a file, you can move around it with the mouse or the keyboard. See [Mouse support](/docs/mouse) and [Key bindings](/docs/keys) for details.

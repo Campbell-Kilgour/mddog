@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
-import { Alert, CodeBlock, ExpandIcon, type Hint, MddogFrame, OcticonCopy, Page, StatusBar, useLoop } from '@/components/mddog-frame';
+import { type ReactNode, type Ref, useEffect, useRef } from 'react';
+import { Alert, CodeBlock, ExpandIcon, type Hint, KeyPress, MddogFrame, OcticonCopy, Page, type PointerStep, StatusBar, useInView, useLoop, usePointer } from '@/components/mddog-frame';
+import { Marked, type PickerFile, pick, pickerFiles } from '@/components/home-demos';
 import { previewLabels } from '@/components/mddog-preview-labels';
 import { cn } from '@/lib/cn';
 
@@ -16,12 +17,12 @@ function Line({ children }: { children?: ReactNode }) {
 
 export function TablesPreview({ className }: PreviewProps) {
   return (
-    <MddogFrame label={previewLabels.TablesPreview} className={className} bar={<StatusBar left="markdown.md" />}>
+    <MddogFrame label={previewLabels.TablesPreview} command="mdd markdown.md" className={className} bar={<StatusBar left="markdown.md" />}>
       <Page>
-        <h1>Trailmix</h1>
+        <h1>Bark parser</h1>
         <Alert kind="tip">
           <p>
-            Run <code>trailmix plan --near home</code> to get three hikes for this weekend.
+            Run <code>bark parse bark-log.md</code> to count this week's barks.
           </p>
         </Alert>
         <h2>Options</h2>
@@ -35,18 +36,18 @@ export function TablesPreview({ className }: PreviewProps) {
           </thead>
           <tbody>
             <tr>
-              <td><code>--near</code></td>
-              <td>Start from a saved place</td>
-              <td><code>home</code></td>
+              <td><code>--since</code></td>
+              <td>Start counting from this day</td>
+              <td><code>monday</code></td>
             </tr>
             <tr>
-              <td><code>--max-km</code></td>
-              <td>Skip trails longer than this</td>
-              <td><code>15</code></td>
+              <td><code>--min-db</code></td>
+              <td>Skip barks quieter than this</td>
+              <td><code>60</code></td>
             </tr>
             <tr>
-              <td><code>--rain</code></td>
-              <td>Allow trails when rain is likely</td>
+              <td><code>--squirrels</code></td>
+              <td>Count barks at squirrels</td>
               <td>off</td>
             </tr>
           </tbody>
@@ -64,32 +65,33 @@ export function CodePreview({ className }: PreviewProps) {
   return (
     <MddogFrame
       label={previewLabels.CodePreview}
+      command="mdd code.md"
       className={className}
       bar={<StatusBar left="code.md" />}
     >
       <Page>
-        <h2>How it scores a trail</h2>
+        <h2>How treats get paid</h2>
         <CodeBlock plain>
           <Line>
-            {k('fn')} {e('score')}(t: {c('&Trail')}, {c('w')}: {c('&Forecast')}) {'->'} {c('f32')} {'{'}
+            {k('fn')} {e('treats')}(pr: {c('&PullRequest')}) {'->'} {c('u32')} {'{'}
           </Line>
           <Line>
-            {'    '}{k('let')} dry = {c('1.0')} - w.{c('rain_chance')};
+            {'    '}{k('if')} pr.{c('force_pushed')} {'{'} {k('return')} {c('0')}; {'}'}
           </Line>
           <Line>
-            {'    '}{k('let')} fit = (t.{c('km')} / {c('MAX_KM')}).{e('min')}({c('1.0')});
+            {'    '}{k('let')} merged = pr.{c('merged')} {k('as')} {c('u32')};
           </Line>
           <Line>
-            {'    '}{c('0.6')} {c('*')} dry + {c('0.4')} {c('*')} ({c('1.0')} - fit)
+            {'    '}{c('3')} {c('*')} merged + pr.{c('green_builds')}
           </Line>
           <Line>{'}'}</Line>
         </CodeBlock>
         <Alert kind="warning">
-          <p>Scores are only as good as the forecast. Check before you go.</p>
+          <p>Finance signed off on three treats per merged PR. Don't round up.</p>
         </Alert>
         <CodeBlock>
-          <span className="mdd-line pl-del">- let fit = t.km / MAX_KM;</span>
-          <span className="mdd-line pl-ins">+ let fit = (t.km / MAX_KM).min(1.0);</span>
+          <span className="mdd-line pl-del">- 3 * merged</span>
+          <span className="mdd-line pl-ins">+ 3 * merged + pr.green_builds</span>
         </CodeBlock>
       </Page>
     </MddogFrame>
@@ -121,12 +123,12 @@ export function PlanDiagramSvg({ className }: { className?: string }) {
         <rect x="267" y="200.5" width="104" height="50.5" rx="10" {...node} />
         <path d="M490 143.5 522.25 176 490 208.5 457.75 176z" {...node} />
         <rect x="570.5" y="152.5" width="121.5" height="48" rx="2" {...node} />
-        <text x="149.75" y="127.25" {...label}>GPX files</text>
-        <text x="338.5" y="127.25" {...label}>Parse trails</text>
-        <text x="158.5" y="225.75" {...label}>Weather API</text>
-        <text x="319" y="225.75" {...label}>Forecast</text>
-        <text x="490" y="176" {...label}>Score</text>
-        <text x="631.25" y="176.5" {...label}>Top 3 hikes</text>
+        <text x="149.75" y="127.25" {...label}>Bark log</text>
+        <text x="338.5" y="127.25" {...label}>Parse barks</text>
+        <text x="158.5" y="225.75" {...label}>Yard camera</text>
+        <text x="319" y="225.75" {...label}>Squirrels</text>
+        <text x="490" y="176" {...label}>Real?</text>
+        <text x="631.25" y="176.5" {...label}>Page on-call</text>
       </svg>
   );
 }
@@ -151,13 +153,12 @@ export function PlanDiagram({ buttons }: { buttons?: ReactNode }) {
 }
 
 /**
- * s = 0.6 (1 − p_rain) + 0.4 (1 − min(d / d_max, 1)), as MathML so the browser
+ * s = 0.6 v + 0.4 (1 − min(d / d_max, 1)), as MathML so the browser
  * typesets it. React's types have no MathML elements, so it goes in as markup.
  */
 const scoreFormula = [
   '<math display="block">',
-  '<mi>s</mi><mo>=</mo><mn>0.6</mn><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo>',
-  '<msub><mi>p</mi><mtext>rain</mtext></msub><mo stretchy="false">)</mo><mo>+</mo><mn>0.4</mn>',
+  '<mi>s</mi><mo>=</mo><mn>0.6</mn><mi>v</mi><mo>+</mo><mn>0.4</mn>',
   '<mrow><mo>(</mo><mn>1</mn><mo>−</mo><mi>min</mi>',
   '<mrow><mo>(</mo><mfrac><mi>d</mi><msub><mi>d</mi><mtext>max</mtext></msub></mfrac>',
   '<mo separator="true">,</mo><mn>1</mn><mo>)</mo></mrow>',
@@ -173,114 +174,181 @@ export function DiagramPreview({ className }: PreviewProps) {
   return (
     <MddogFrame
       label={previewLabels.DiagramPreview}
+      command="mdd on-call.md"
       className={className}
-      bar={<StatusBar left="pipeline.md" />}
+      bar={<StatusBar left="on-call.md" />}
     >
       <Page>
-        <h2>How a plan gets made</h2>
+        <h2>How an incident gets opened</h2>
         <PlanDiagram />
-        <p>Each trail scores between 0 and 1:</p>
+        <p>Each bark scores between 0 and 1, from its volume and how close the squirrel was:</p>
         <ScoreFormula />
       </Page>
     </MddogFrame>
   );
 }
 
-const fieldGuide = {
-  start: 'Pack water, a map, and a light jacket. Tell someone which ',
-  route: ' that fits the daylight you have. A good pace on flat ground is about 4 km an hour. Add an hour for every 600 m of climbing.',
-  trail: 'Stay on the marked path. Step aside for people going uphill. Keep dogs on a lead near livestock.',
-};
-
-/** The sample "Field guide" page. `match` highlights every "trail", the first one as current. */
-function FieldGuide({ match }: { match?: boolean }) {
-  const t = (current?: boolean) =>
-    match ? <mark className={cn(current && 'mdd-current')}>trail</mark> : 'trail';
+function Handbook({ current, scrollTo, layout }: { current?: number; scrollTo?: number; layout?: unknown }) {
+  const inner = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const target = scrollTo ? el.querySelector<HTMLElement>(`[data-toc="${scrollTo}"]`) : null;
+    const pad = el.parentElement ? parseFloat(getComputedStyle(el.parentElement).paddingTop) : 0;
+    el.style.transform = target ? `translateY(${-(target.offsetTop + pad)}px)` : '';
+  }, [scrollTo, layout]);
+  let n = 0;
+  const t = () => {
+    const i = n++;
+    return current === undefined || current < 0 ? 'walk' : <mark className={cn(i === current && 'mdd-current')}>walk</mark>;
+  };
   return (
     <Page>
-      <h1>Field guide</h1>
-      <h2>Getting started</h2>
-      <p>
-        {fieldGuide.start}
-        {t(true)} you are taking.
-      </p>
-      <h2>Planning a route</h2>
-      <p>
-        Pick a {t()}
-        {fieldGuide.route}
-      </p>
-      <h2>On the {t()}</h2>
-      <p>{fieldGuide.trail}</p>
-      <h2>Water</h2>
-      <p>Carry a litre for every two hours of walking, and more on hot days.</p>
+      <div ref={inner} className="mdd-scroll-y">
+        <h1>Handbook</h1>
+        <h2 data-toc="0">Getting started</h2>
+        <p>Pick a bed near the window, sniff the codebase, and ask your buddy when the next {t()} is.</p>
+        <h2 data-toc="1">Planning your day</h2>
+        <p>Book your {t()} before standup. Deep work happens between naps, and most reviews happen after lunch.</p>
+        <h2 data-toc="2">On the {t()}</h2>
+        <p>Stay on the lead near the road. If it rains, the {t()} gets shorter. It never gets cancelled.</p>
+        <h3 data-toc="3">Rain</h3>
+        <p>Towels are by the door. Shake off outside, not on the couch.</p>
+        <h3 data-toc="4">Squirrels</h3>
+        <p>Bark once, then log it in bark-log.md. Don't chase anything up a tree.</p>
+        <h2 data-toc="5">Treats</h2>
+        <p>Three per merged PR and one per green build. None for force pushes.</p>
+        <h2 data-toc="6">Going home</h2>
+        <p>Lights off at nine. Leave your toys in the basket.</p>
+      </div>
     </Page>
   );
 }
 
-export function SearchPreview({ className }: PreviewProps) {
-  const hints: Hint[] = [
-    ['q', 'quit'],
-    ['n/N', 'next/prev'],
-    ['Esc', 'clear'],
-    ['?', 'help'],
-  ];
+const findQuery = 'walk';
+
+type FindStep = { id: number; typed?: number; current: number; key?: string; ms: number };
+
+const findSteps: FindStep[] = [
+  { id: 0, current: -1, ms: 1000 },
+  { id: 1, typed: 0, current: -1, key: '/', ms: 500 },
+  ...Array.from(findQuery, (_, i) => ({ id: 1, typed: i + 1, current: -1, key: '/', ms: 140 })),
+  { id: 2, typed: findQuery.length, current: -1, ms: 500 },
+  { id: 3, current: 0, key: 'Enter', ms: 1400 },
+  { id: 4, current: 1, key: 'n', ms: 1100 },
+  { id: 5, current: 2, key: 'n', ms: 1100 },
+  { id: 6, current: 3, key: 'n', ms: 1100 },
+  { id: 7, current: 2, key: 'N', ms: 1300 },
+  { id: 8, current: -1, key: 'Esc', ms: 1400 },
+];
+
+export function FindPreview({ className }: PreviewProps) {
+  const [frame, inView] = useInView<HTMLElement>();
+  const { id, typed, current, key } = useLoop(findSteps, 1, inView, { ...findSteps.find((s) => s.id === 5)!, key: undefined });
+  const bar =
+    typed !== undefined ? (
+      <StatusBar
+        left={
+          <>
+            /{findQuery.slice(0, typed)}
+            <span className="mdd-cursor" />
+          </>
+        }
+        hints={[
+          ['Enter', 'find'],
+          ['Esc', 'cancel'],
+        ]}
+      />
+    ) : current < 0 ? (
+      <StatusBar left="handbook.md" />
+    ) : (
+      <StatusBar
+        left={`handbook.md  "${findQuery}" ${current + 1}/4`}
+        hints={[
+          ['q', 'quit'],
+          ['n/N', 'next/prev'],
+          ['Esc', 'clear'],
+          ['?', 'help'],
+        ]}
+      />
+    );
   return (
-    <MddogFrame
-      label={previewLabels.SearchPreview}
-      className={className}
-      bar={<StatusBar left={'guide.md  "trail" 1/4'} hints={hints} />}
-    >
-      <FieldGuide match />
+    <MddogFrame ref={frame} label={previewLabels.FindPreview} command="mdd handbook.md" className={className} bar={bar}>
+      <Handbook current={current} />
+      <KeyPress id={id} label={key} />
     </MddogFrame>
   );
 }
 
 const tocEntries = [
   'Getting started',
-  'Planning a route',
-  'On the trail',
-  '  Water',
-  '  Weather',
-  'Leave no trace',
-  'Getting home',
+  'Planning your day',
+  'On the walk',
+  '  Rain',
+  '  Squirrels',
+  'Treats',
+  'Going home',
+];
+
+type TocStep = PointerStep<'entry'> & { open: boolean; sel: number; key?: string; ms: number };
+
+const tocSteps: TocStep[] = [
+  { id: 0, at: 'rest', open: false, sel: 0, ms: 1200 },
+  { id: 1, at: 'rest', open: true, sel: 0, key: 't', ms: 1300 },
+  { id: 2, at: 'rest', open: true, sel: 1, key: 'J', ms: 1100 },
+  { id: 3, at: 'rest', open: true, sel: 2, key: 'J', ms: 1100 },
+  { id: 4, at: 'entry', open: true, sel: 2, ms: 800 },
+  { id: 5, at: 'entry', press: true, open: true, sel: 4, ms: 1600 },
+  { id: 6, at: 'rest', open: false, sel: 4, key: 't', ms: 1800 },
 ];
 
 export function TocPreview({ className }: PreviewProps) {
+  const [frame, inView] = useInView<HTMLElement>();
+  const step = useLoop(tocSteps, 1, inView, { ...tocSteps[5], press: false });
+  const { stage, keep, pointer } = usePointer(step);
   return (
-    <MddogFrame
-      label={previewLabels.TocPreview}
-      className={className}
-      bar={<StatusBar left="guide.md" />}
-    >
-      <div className="mdd-toc mdd-mono">
-        <div className="mdd-toc-title">TABLE OF CONTENTS</div>
-        <div className="mdd-toc-rule" />
-        {tocEntries.map((entry, i) => (
-          <span key={entry} className={cn('mdd-row', i === 0 && 'mdd-row-selected')}>
-            {entry}
-          </span>
-        ))}
+    <MddogFrame ref={frame} label={previewLabels.TocPreview} command="mdd handbook.md" className={className} bar={<StatusBar left="handbook.md" />}>
+      <div ref={stage} className="lp-click-stage">
+        {step.open && (
+          <div className="mdd-toc mdd-mono">
+            <div className="mdd-toc-title">TABLE OF CONTENTS</div>
+            <div className="mdd-toc-rule" />
+            {tocEntries.map((entry, i) => (
+              <span key={entry} ref={i === 4 ? keep('entry') : undefined} className={cn('mdd-row', i === step.sel && 'mdd-row-selected')}>
+                {entry}
+              </span>
+            ))}
+          </div>
+        )}
+        <Handbook scrollTo={step.sel} layout={step.open} />
+        {pointer}
       </div>
-      <FieldGuide />
+      <KeyPress id={step.id} label={step.key} />
     </MddogFrame>
   );
 }
 
-const files: [path: string, title: string, age: string][] = [
-  ['notes/gear-review.md', 'Gear review: rain jackets', '2m'],
-  ['notes/trail-log.md', 'Trail log for October', '40m'],
-  ['notes/recipes.md', 'Camp stove recipes', '3h'],
-  ['notes/packing-list.md', 'Packing list', '5h'],
-  ['README.md', 'Trailmix', '9h'],
-  ['trailmix.md', 'Trailmix', '12h'],
-  ['notes/trips/dolomites.md', 'Dolomites, five days', '20h'],
-  ['notes/trips/lake-district.md', 'Lake District weekend', '1d'],
-  ['guide.md', 'Field guide', '2d'],
-  ['pipeline.md', 'Data pipeline', '3d'],
-  ['CHANGELOG.md', 'Changelog', '2w'],
+const notes = new Set(['bark-log.md', 'walk-log.md', 'vet-visits.md']);
+const files: PickerFile[] = pickerFiles.map(([path, ...rest]) => [notes.has(path) ? `notes/${path}` : path, ...rest]);
+const fileQuery = 'log';
+
+type FileStep = { id: number; q: string; sel: number; key?: string; open?: boolean; ms: number };
+
+const fileSteps: FileStep[] = [
+  { id: 0, q: '', sel: 0, ms: 1300 },
+  { id: 1, q: '', sel: 1, key: '↓', ms: 1000 },
+  { id: 2, q: '', sel: 2, key: '↓', ms: 1100 },
+  ...Array.from(fileQuery, (_, i) => ({ id: 3, q: fileQuery.slice(0, i + 1), sel: 0, ms: 180 })),
+  { id: 4, q: fileQuery, sel: 0, ms: 1200 },
+  { id: 5, q: fileQuery, sel: 1, key: '↓', ms: 1100 },
+  { id: 6, q: fileQuery, sel: 1, key: 'Enter', open: true, ms: 2400 },
 ];
 
 export function FileListPreview({ className }: PreviewProps) {
+  const [frame, inView] = useInView<HTMLElement>();
+  const { id, q, sel, key, open } = useLoop(fileSteps, 1, inView, fileSteps.find((s) => s.id === 4));
+  const rows = pick(q, files);
+  const selected = rows[sel]?.file;
   const hints: Hint[] = [
     ['↑↓', 'move'],
     ['Enter', 'open'],
@@ -290,43 +358,52 @@ export function FileListPreview({ className }: PreviewProps) {
   ];
   return (
     <MddogFrame
+      ref={frame}
       label={previewLabels.FileListPreview}
+      command="mdd"
       className={className}
-      bar={<StatusBar left={null} hints={hints} pos={null} />}
+      bar={open && selected ? <StatusBar left={selected[0]} /> : <StatusBar left={null} hints={hints} pos={null} />}
     >
-      <div className="mdd-term mdd-files">
-        <div className="mdd-files-head mdd-mono">
-          <span className="mdd-bright mdd-b">~/trailmix</span>
-          <span className="mdd-dim">11 files</span>
-        </div>
-        <div className="mdd-bright mdd-b mdd-mono">
-          {'> '}
-          <span className="mdd-cursor" />
-        </div>
-        <div className="mdd-files-rule mdd-mono">
-          <span className="mdd-files-label mdd-dim"> notes/gear-review.md </span>
-        </div>
-        <div className="mdd-files-body">
-          <div className="mdd-files-list mdd-mono">
-            {files.map(([path, title, age], i) => (
-              <div key={path} className={cn('mdd-file', i === 0 && 'mdd-file-selected')}>
-                <span />
-                <span>{path}</span>
-                <span>{title}</span>
-                <span>{age}</span>
-              </div>
-            ))}
+      {open && selected ? (
+        <Page>
+          <h1>{selected[1]}</h1>
+          <p>{selected[3]}</p>
+        </Page>
+      ) : (
+        <div className="mdd-term mdd-files">
+          <div className="mdd-files-head mdd-mono">
+            <span className="mdd-bright mdd-b">~/goodboy</span>
+            <span className="mdd-dim">{q ? `${rows.length} of ${files.length} files` : `${files.length} files`}</span>
           </div>
-          <Page>
-            <h1>Gear review: rain jackets</h1>
-            <p>Four jackets, three wet weekends in the Lake District, and one clear winner.</p>
-            <h2>What we tested</h2>
-            <p>Each jacket went out in steady rain for at least six hours, with a full pack.</p>
-            <h2>The winner</h2>
-            <p>The lightest of the four kept us dry the longest, and packed down to the size of a water bottle.</p>
-          </Page>
+          <div className="mdd-bright mdd-b mdd-mono">
+            {'> '}
+            <span className="mdd-bright">{q}</span>
+            <span className="mdd-cursor" />
+          </div>
+          <div className="mdd-files-rule mdd-mono">{selected && <span className="mdd-files-label mdd-dim"> {selected[0]} </span>}</div>
+          <div className="mdd-files-body">
+            <div className="mdd-files-list mdd-mono">
+              {rows.map(({ file: [path, title, age], hit }, i) => (
+                <div key={path} className={cn('mdd-file', i === sel && 'mdd-file-selected')}>
+                  <span />
+                  <span>
+                    <Marked text={path} at={hit} />
+                  </span>
+                  <span>{title}</span>
+                  <span>{age}</span>
+                </div>
+              ))}
+            </div>
+            {selected && (
+              <Page>
+                <h1>{selected[1]}</h1>
+                <p>{selected[3]}</p>
+              </Page>
+            )}
+          </div>
         </div>
-      </div>
+      )}
+      <KeyPress id={id} label={key} />
     </MddogFrame>
   );
 }
@@ -359,6 +436,7 @@ export function MarkdownPreview({ className }: PreviewProps) {
   return (
     <MddogFrame
       label={previewLabels.MarkdownPreview}
+      command="mdd plan.md"
       className={className}
       rows={78}
       bar={<StatusBar left="plan.md" />}
@@ -376,91 +454,92 @@ export function MarkdownPreview({ className }: PreviewProps) {
             </tr>
             <tr>
               <th>owner</th>
-              <td>maps-team</td>
+              <td>pack-leads</td>
             </tr>
           </tbody>
         </table>
-        <h1>Trail cache: release plan</h1>
+        <h1>Bark parser: release plan</h1>
         <p>
-          Trail cache keeps <strong>offline map tiles</strong> for hikers. This plan covers the <em>2.0</em> release,
-          which replaces <del>region packs</del> with <code>trail packs</code>. Read the <a>design doc</a> first.
+          The bark parser turns <strong>raw barks</strong> into incident reports. This plan covers the <em>2.0</em>{' '}
+          release, which replaces <del>one report per bark</del> with <code>one report per squirrel</code>. Read the{' '}
+          <a>design doc</a> first.
           <sup>
             <a>[1]</a>
           </sup>
         </p>
         <Alert kind="note">
-          <p>The cache now stores tiles by trail, not by region, so a trip downloads only what it needs.</p>
+          <p>The parser now groups barks by squirrel, so one squirrel opens one incident, not twelve.</p>
         </Alert>
         <p>
-          <img className="mdd-img" src="/previews/trail-map.svg" alt="" width={480} height={200} />
+          <img className="mdd-img mdd-img-photo" src="/tour/dog.webp" alt="" width={420} height={301} loading="lazy" decoding="async" />
         </p>
         <h2>Goals</h2>
         <ul className="mdd-tasks">
           <li>
             <Check checked />
-            Download a trail's tiles in one tap
+            Group barks by squirrel
           </li>
           <li>
             <Check checked />
-            Show the cache size per trail
+            Show the bark count on each incident
           </li>
           <li>
             <Check />
-            Remove old trails on their own after 30 days
+            Close quiet incidents on their own after 30 minutes
           </li>
         </ul>
-        <h2>Sizes</h2>
+        <h2>Last week</h2>
         <table>
           <thead>
             <tr>
-              <th>Trail</th>
-              <th className="mdd-num">Tiles</th>
-              <th className="mdd-num">Size</th>
+              <th>Trigger</th>
+              <th className="mdd-num">Barks</th>
+              <th className="mdd-num">Incidents</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td>Coast path</td>
+              <td>Mail carrier</td>
               <td className="mdd-num">1,240</td>
-              <td className="mdd-num">38 MB</td>
+              <td className="mdd-num">38</td>
             </tr>
             <tr>
-              <td>Ridge loop</td>
+              <td>Squirrel</td>
               <td className="mdd-num">610</td>
-              <td className="mdd-num">19 MB</td>
+              <td className="mdd-num">19</td>
             </tr>
           </tbody>
         </table>
         <h2>Rollout</h2>
         <ol>
-          <li>Ship to beta testers</li>
+          <li>Ship to the night shift</li>
           <li>
-            Watch the crash rate
+            Watch the false alarm rate
             <ul>
-              <li>Roll back if it passes 0.5%</li>
+              <li>Roll back if it passes 5%</li>
             </ul>
           </li>
           <li>
-            Release to everyone. Press <kbd>Cmd</kbd>+<kbd>R</kbd> in the app to refresh the cache.
+            Release to the whole pack. Press <kbd>Cmd</kbd>+<kbd>R</kbd> in the app to reload the rules.
           </li>
         </ol>
         <blockquote>
-          <p>Hikers lose signal on every trail we tested. Offline has to be the default.</p>
+          <p>Every dog on call barked at the same squirrel. We need one report, not twelve.</p>
         </blockquote>
         <details>
           <summary>Open questions</summary>
-          <p>Should the cache keep trails the user starred?</p>
+          <p>Should the cat count as a squirrel?</p>
         </details>
         <h3>Migration</h3>
         <CodeBlock>
-          <span className="mdd-line pl-del">- cache.load_region(&quot;north&quot;)</span>
-          <span className="mdd-line pl-ins">+ cache.load_trail(&quot;coast-path&quot;)</span>
+          <span className="mdd-line pl-del">- report.per_bark(&amp;log)</span>
+          <span className="mdd-line pl-ins">+ report.per_squirrel(&amp;log)</span>
         </CodeBlock>
         <hr />
         <div className="mdd-footnotes">
           <ol>
             <li>
-              The doc has the tile format and the cleanup rules. <BackLink />
+              The doc has the report format and the grouping rules. <BackLink />
             </li>
           </ol>
         </div>
@@ -470,113 +549,146 @@ export function MarkdownPreview({ className }: PreviewProps) {
 }
 
 // Enough columns that the table runs well past the page edge, so the scroll bar has room to move.
-const regionColumns = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Week total', 'Avg / day', 'vs last week', 'Cache hits', '5xx errors', 'p95 latency'];
+const regionColumns = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Week total', 'Avg / day', 'vs last week', 'At the door', 'At nothing', 'Loudest'];
 
 const regions: [region: string, numbers: string[], peak: string, zoom: string][] = [
-  ['North coast', ['12,410', '11,982', '13,005', '12,770', '14,220', '21,904', '23,118', '109,409', '15,630', '+8.2%', '94.1%', '212', '184 ms'], 'Sat 09:00', 'z14'],
-  ['Lake district', ['8,204', '7,955', '8,390', '8,112', '9,870', '15,402', '16,033', '73,966', '10,567', '+3.5%', '92.7%', '148', '201 ms'], 'Sun 08:00', 'z15'],
-  ['High plateau', ['3,120', '2,998', '3,240', '3,305', '4,011', '7,880', '8,204', '32,758', '4,680', '-1.9%', '89.3%', '67', '236 ms'], 'Sat 07:00', 'z13'],
+  ['Biscuit', ['41', '38', '52', '47', '44', '96', '103', '421', '60', '+8.2%', '64%', '2', '92 dB'], 'Sat 09:00', 'Mail carrier'],
+  ['Pepper', ['22', '19', '25', '24', '30', '58', '61', '239', '34', '+3.5%', '71%', '0', '88 dB'], 'Sun 08:00', 'Squirrel'],
+  ['Mochi', ['9', '7', '12', '11', '14', '27', '30', '110', '16', '-1.9%', '55%', '5', '79 dB'], 'Sat 07:00', 'Nothing'],
 ];
 
-export function WideTablePreview({ className }: PreviewProps) {
+export function WideTable({ scroller }: { scroller?: Ref<HTMLDivElement> }) {
   return (
-    <MddogFrame
-      label={previewLabels.WideTablePreview}
-      className={className}
-      bar={<StatusBar left="server-logs.md" />}
-    >
-      <Page>
-        <h1>Tile server logs</h1>
-        <h2>Requests per region</h2>
-        <div className="mdd-scroll-x">
-          <table className="mdd-wide">
-            <thead>
-              <tr>
-                <th>Region</th>
-                {regionColumns.map((d) => (
-                  <th key={d} className="mdd-num">
-                    {d}
-                  </th>
-                ))}
-                <th>Peak hour</th>
-                <th>Top zoom</th>
-              </tr>
-            </thead>
-            <tbody>
-              {regions.map(([region, numbers, peak, zoom]) => (
-                <tr key={region}>
-                  <td>{region}</td>
-                  {numbers.map((n, i) => (
-                    <td key={i} className="mdd-num">
-                      {n}
-                    </td>
-                  ))}
-                  <td>{peak}</td>
-                  <td>{zoom}</td>
-                </tr>
+    <Page>
+      <h1>Bark log, week 47</h1>
+      <h2>Barks per dog</h2>
+      <div ref={scroller} className="mdd-scroll-x">
+        <table className="mdd-wide">
+          <thead>
+            <tr>
+              <th>Dog</th>
+              {regionColumns.map((d) => (
+                <th key={d} className="mdd-num">
+                  {d}
+                </th>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </Page>
-    </MddogFrame>
+              <th>Peak hour</th>
+              <th>Top reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            {regions.map(([region, numbers, peak, zoom]) => (
+              <tr key={region}>
+                <td>{region}</td>
+                {numbers.map((n, i) => (
+                  <td key={i} className="mdd-num">
+                    {n}
+                  </td>
+                ))}
+                <td>{peak}</td>
+                <td>{zoom}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Page>
   );
 }
 
-const sizes: [trail: string, length: string, tiles: string, cache: string][] = [
-  ['Coastal ridge', '18 km', '1,240', '96 MB'],
-  ['Lake loop', '7 km', '410', '31 MB'],
-  ['Summit trail', '24 km', '2,015', '158 MB'],
-];
-
 const open = '/mddog plan.md';
-const ask = 'check off the 30-day cleanup goal';
+const ask = 'add a diagram of the rollout under the intro';
+const glyphs = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢'];
 
-/** How far the Claude Code loop got, in order. */
-const stages = ['start', 'opened', 'asked', 'working', 'edited', 'done'] as const;
+type Pane = 'closed' | 'rendering' | 'before' | 'after';
+type CcStep = { input: string; chat: number; pane: Pane; spin: number | null; ms: number };
 
-/** One moment of the loop: what's in the prompt box, and how far the session got. */
-type CcStep = { input: string; stage: (typeof stages)[number]; ms: number };
+const typing = (text: string, chat: number, pane: Pane): CcStep[] =>
+  Array.from({ length: text.length }, (_, i) => ({ input: text.slice(0, i + 1), chat, pane, spin: null, ms: text[i] === ' ' ? 90 : 45 }));
 
-/** Typing `text` into the prompt box, one key per step, while the session stays at `stage`. */
-const typing = (text: string, stage: CcStep['stage']): CcStep[] =>
-  Array.from({ length: text.length }, (_, i) => ({
-    input: text.slice(0, i + 1),
-    stage,
-    ms: text[i] === ' ' ? 110 : 55,
-  }));
+const spinning = (from: number, ms: number, chat: number, pane: Pane): CcStep[] =>
+  Array.from({ length: Math.round(ms / 120) }, (_, i) => ({ input: '', chat, pane, spin: from + i, ms: 120 }));
 
 const ccSteps: CcStep[] = [
-  { input: '', stage: 'start', ms: 1000 },
-  ...typing(open, 'start'),
-  { input: open, stage: 'start', ms: 500 },
-  { input: '', stage: 'opened', ms: 1500 },
-  ...typing(ask, 'opened'),
-  { input: ask, stage: 'opened', ms: 500 },
-  { input: '', stage: 'working', ms: 1600 },
-  { input: '', stage: 'edited', ms: 900 },
-  { input: '', stage: 'done', ms: 4000 },
+  { input: '', chat: 0, pane: 'closed', spin: null, ms: 900 },
+  ...typing(open, 0, 'closed'),
+  { input: open, chat: 0, pane: 'closed', spin: null, ms: 450 },
+  { input: '', chat: 1, pane: 'rendering', spin: null, ms: 1300 },
+  { input: '', chat: 1, pane: 'before', spin: null, ms: 1100 },
+  ...typing(ask, 1, 'before'),
+  { input: ask, chat: 1, pane: 'before', spin: null, ms: 450 },
+  ...spinning(0, 1900, 2, 'before'),
+  ...spinning(16, 1100, 3, 'before'),
+  { input: '', chat: 4, pane: 'before', spin: null, ms: 700 },
+  { input: '', chat: 4, pane: 'after', spin: null, ms: 600 },
+  { input: '', chat: 5, pane: 'after', spin: null, ms: 4200 },
 ];
 
-/** The edit as Claude Code shows it: the file's line numbers, then the removed and added lines. */
-const ccDiff: [line: string, kind?: 'del' | 'ins'][] = [
-  ['       11    - [x] Show the cache size per trail'],
-  ['       12 -  - [ ] Remove old trails on their own after 30 days', 'del'],
-  ['       12 +  - [x] Remove old trails on their own after 30 days', 'ins'],
+const ccDiff = [
+  '        5 + ## Rollout',
+  '        6 +',
+  '        7 + ```mermaid',
+  '        8 + flowchart LR',
+  '        9 +   night[Night shift] --> ok{False alarms OK?}',
+  '       10 +   ok -->|yes| all[Whole pack]',
+  '       11 +   ok -->|no| back[Roll back]',
+  '       12 + ```',
+  '       13 +',
 ];
+
+function RolloutDiagram() {
+  const node = { className: 'mdd-node' };
+  const edge = { className: 'mdd-edge', strokeWidth: 1.5, markerEnd: 'url(#mdd-cc-arrow)' };
+  const label = { className: 'mdd-node-label', fontSize: 14, textAnchor: 'middle', dominantBaseline: 'central' } as const;
+  const note = { className: 'mdd-node-label', fontSize: 12, textAnchor: 'middle', dominantBaseline: 'central' } as const;
+  return (
+    <div className="mdd-diagram mdd-cc-diagram">
+      <svg viewBox="0 0 560 150">
+        <defs>
+          <marker id="mdd-cc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0 10 5 0 10z" className="mdd-arrow" />
+          </marker>
+        </defs>
+        <path d="M124 75H174" {...edge} />
+        <path d="M324 75C362 75 358 30 394 30" {...edge} />
+        <path d="M324 75C362 75 358 120 394 120" {...edge} />
+        <rect x="2" y="53" width="122" height="44" rx="6" {...node} />
+        <path d="M250 33 322 75 250 117 178 75z" {...node} />
+        <rect x="398" y="8" width="150" height="44" rx="6" {...node} />
+        <rect x="398" y="98" width="150" height="44" rx="6" {...node} />
+        <text x="63" y="75" {...label}>Night shift</text>
+        <text x="250" y="75" fontSize={12.5} className="mdd-node-label" textAnchor="middle" dominantBaseline="central">False alarms OK?</text>
+        <text x="473" y="30" {...label}>Whole pack</text>
+        <text x="473" y="120" {...label}>Roll back</text>
+        <text x="366" y="40" {...note}>yes</text>
+        <text x="366" y="112" {...note}>no</text>
+      </svg>
+    </div>
+  );
+}
+
+function Prompt({ children }: { children: string }) {
+  return (
+    <div>
+      <span className="mdd-cc-prompt">
+        <span className="mdd-cc-dim">❯ </span>
+        {children}{' '}
+      </span>
+    </div>
+  );
+}
 
 /**
  * Claude Code after `/mddog plan.md`, as a 146 x 34 terminal: the chat on the left, the mddog pane on the
- * right with its close button, and the prompt box and mode line across the bottom. In a loop, you ask
- * Claude to check off a goal, and the pane checks it the moment Claude edits plan.md.
+ * right, and the prompt box and mode line across the bottom. In a loop, the pane renders plan.md, you ask
+ * for a rollout diagram, Claude reads and edits the file, and the pane shows the diagram once it's saved.
  */
 export function ClaudeCodePreview({ className }: PreviewProps) {
-  const { input, stage } = useLoop(ccSteps);
-  const reached = (at: CcStep['stage']) => stages.indexOf(stage) >= stages.indexOf(at);
-  const opened = reached('opened');
-  const edited = reached('edited');
+  const [frame, inView] = useInView<HTMLElement>();
+  const { input, chat, pane, spin } = useLoop(ccSteps, 1, inView);
+  const suggest = input.startsWith('/') && !input.includes(' ');
   return (
-    <MddogFrame label={previewLabels.ClaudeCodePreview} className={className} cols={146} rows={34} bar={null}>
+    <MddogFrame ref={frame} label={previewLabels.ClaudeCodePreview} command="claude" className={className} cols={146} rows={34} bar={null}>
       <div className="mdd-cc mdd-mono">
         <div className="mdd-cc-chat">
           <div className="mdd-cc-banner">
@@ -586,109 +698,106 @@ export function ClaudeCodePreview({ className }: PreviewProps) {
               {'\n'}
               <span className="mdd-cc-dim">Opus 5.5 · Claude Max</span>
               {'\n'}
-              <span className="mdd-cc-dim">~/trailmix</span>
+              <span className="mdd-cc-dim">~/goodboy</span>
             </span>
           </div>
-          {opened && (
+          {chat >= 1 && (
             <>
               <div>{' '}</div>
+              <Prompt>{open}</Prompt>
               <div>
-                <span className="mdd-cc-prompt">
-                  <span className="mdd-cc-dim">❯ </span>
-                  {open}{' '}
-                </span>
-              </div>
-              <div>
-                <span className="mdd-cc-dim">{'  ⎿  '}</span>mddog: Opened plan.md in the mddog pane.
+                <span className="mdd-cc-dim">{'  ⎿  '}</span>Opened plan.md in the mddog pane.
               </div>
             </>
           )}
-          {reached('working') && (
+          {chat >= 2 && (
+            <>
+              <div>{' '}</div>
+              <Prompt>{ask}</Prompt>
+            </>
+          )}
+          {chat >= 3 && (
             <>
               <div>{' '}</div>
               <div>
-                <span className="mdd-cc-prompt">
-                  <span className="mdd-cc-dim">❯ </span>
-                  {ask}{' '}
-                </span>
+                <span className="mdd-cc-ok">⏺</span> <span className="mdd-b">Read</span>(plan.md)
               </div>
-              <div>{' '}</div>
+              <div>
+                <span className="mdd-cc-dim">{'  ⎿  '}</span>Read <span className="mdd-b">31</span> lines
+              </div>
             </>
           )}
-          {stage === 'working' && <div className="mdd-cc-spin">✻ Updating… <span className="mdd-cc-dim">(esc to interrupt)</span></div>}
-          {edited && (
+          {chat >= 4 && (
             <>
+              <div>{' '}</div>
               <div>
                 <span className="mdd-cc-ok">⏺</span> <span className="mdd-b">Update</span>(plan.md)
               </div>
               <div>
-                <span className="mdd-cc-dim">{'  ⎿  '}</span>Updated <span className="mdd-b">plan.md</span> with{' '}
-                <span className="mdd-b">1</span> addition and <span className="mdd-b">1</span> removal
+                <span className="mdd-cc-dim">{'  ⎿  '}</span>Updated <span className="mdd-b">plan.md</span> with <span className="mdd-b">9</span> additions
               </div>
-              {ccDiff.map(([line, kind]) => (
-                <div key={line} className={cn(kind && `mdd-cc-${kind}`)}>
+              {ccDiff.map((line) => (
+                <div key={line} className="mdd-cc-ins">
                   {line}
                 </div>
               ))}
             </>
           )}
-          {stage === 'done' && (
+          {chat >= 5 && (
             <>
               <div>{' '}</div>
-              <div>⏺ Checked off the 30-day cleanup goal in plan.md.</div>
+              <div>⏺ Added a Rollout section with the diagram under the intro.</div>
+            </>
+          )}
+          {spin !== null && (
+            <>
+              <div>{' '}</div>
+              <div className="mdd-cc-spin">
+                {glyphs[spin % glyphs.length]} {chat >= 3 ? 'Editing' : 'Thinking'}…{' '}
+                <span className="mdd-cc-dim">({Math.floor((spin * 120) / 1000) + 1}s · esc to interrupt)</span>
+              </div>
             </>
           )}
         </div>
-        {opened && <div className="mdd-cc-pane">
-          <div className="mdd-cc-close">✕ </div>
-          <div className="mdd-cc-page">
-            <Page>
-              <h1>Trail cache: release plan</h1>
-              <p>Trail cache keeps offline map tiles for hikers. This plan covers the 2.0 release.</p>
-              <Alert kind="note">
-                <p>The cache now stores tiles by trail, not by region, so a trip downloads only what it needs.</p>
-              </Alert>
-              <h2>Goals</h2>
-              <ul className="mdd-tasks">
-                <li>
-                  <Check checked />
-                  Download a trail's tiles in one tap
-                </li>
-                <li>
-                  <Check checked />
-                  Show the cache size per trail
-                </li>
-                <li>
-                  <Check checked={edited} />
-                  Remove old trails on their own after 30 days
-                </li>
-              </ul>
-              <h2>Sizes</h2>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Trail</th>
-                    <th className="mdd-num">Length</th>
-                    <th className="mdd-num">Tiles</th>
-                    <th className="mdd-num">Cache</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sizes.map(([trail, ...numbers]) => (
-                    <tr key={trail}>
-                      <td>{trail}</td>
-                      {numbers.map((n, i) => (
-                        <td key={i} className="mdd-num">
-                          {n}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Page>
+        {pane !== 'closed' && (
+          <div className="mdd-cc-pane">
+            <div className="mdd-cc-close">✕ </div>
+            {pane === 'rendering' ? (
+              <div className="mdd-cc-dim">Rendering plan.md…</div>
+            ) : (
+              <div className="mdd-cc-page">
+                <Page>
+                  <h1>Bark parser: release plan</h1>
+                  <p>The bark parser turns raw barks into incident reports. This plan covers the 2.0 release.</p>
+                  {pane === 'after' && (
+                    <>
+                      <h2>Rollout</h2>
+                      <RolloutDiagram />
+                    </>
+                  )}
+                  <Alert kind="note">
+                    <p>The parser now groups barks by squirrel, so one squirrel opens one incident, not twelve.</p>
+                  </Alert>
+                  <h2>Goals</h2>
+                  <ul className="mdd-tasks">
+                    <li>
+                      <Check checked />
+                      Group barks by squirrel
+                    </li>
+                    <li>
+                      <Check checked />
+                      Show the bark count on each incident
+                    </li>
+                    <li>
+                      <Check />
+                      Close quiet incidents on their own after 30 minutes
+                    </li>
+                  </ul>
+                </Page>
+              </div>
+            )}
           </div>
-        </div>}
+        )}
         <div className="mdd-cc-input">
           <div className="mdd-cc-rule" />
           <div>
@@ -696,10 +805,17 @@ export function ClaudeCodePreview({ className }: PreviewProps) {
             <span className="mdd-vim-cursor"> </span>
           </div>
           <div className="mdd-cc-rule" />
-          <div>
-            <span className="mdd-cc-mode">{'  ⏵⏵ auto mode on '}</span>
-            <span className="mdd-cc-dim">(shift+tab to cycle)</span>
-          </div>
+          {suggest ? (
+            <div>
+              <span className="mdd-cc-suggest">{'  /mddog'}</span>
+              <span className="mdd-cc-dim">{'          View a Markdown file with mddog in a pane'}</span>
+            </div>
+          ) : (
+            <div>
+              <span className="mdd-cc-mode">{'  ⏵⏵ auto mode on '}</span>
+              <span className="mdd-cc-dim">(shift+tab to cycle)</span>
+            </div>
+          )}
         </div>
       </div>
     </MddogFrame>

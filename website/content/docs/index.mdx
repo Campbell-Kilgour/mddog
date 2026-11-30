@@ -6,9 +6,9 @@ description: Install mddog and view your first file.
 ## Requirements
 
 - macOS or Linux
-- A terminal that supports the [kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/): Ghostty, iTerm2, kitty, Konsole, WezTerm, or Rex
+- Ghostty, iTerm2, kitty, Konsole, WezTerm, Rex, or any terminal emulator that supports the [kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/)
 
-See [Compatibility](/docs/compatibility) for what works, what doesn't, and available workarounds.
+See [Compatibility](/docs/compatibility) for what works, what doesn't, and workarounds for known issues.
 
 ## Install
 
@@ -16,27 +16,47 @@ See [Compatibility](/docs/compatibility) for what works, what doesn't, and avail
 curl -fsSL https://mddog.pages.dev/install.sh | sh
 ```
 
-Run the same command again to update. If you use the [Claude Code plugin](/docs/claude-code), update the plugin too.
+*The script downloads the latest mddog release and puts the `mdd` binary in `~/.local/bin`. To install it in another directory, set `MDDOG_INSTALL_DIR` to that directory.*
 
-The script downloads the latest release and puts the `mdd` binary in `~/.local/bin`. To install somewhere else, set `MDDOG_INSTALL_DIR` to a folder you can write to.
-
-On macOS, you can use Homebrew instead:
-
-```sh
-brew install qu8n/tap/mddog
-```
-
-To update, run `brew upgrade mddog`.
+To update, rerun the same command. If you use the [Claude Code plugin](/docs/claude-code), update the plugin too.
 
 <details>
-  <summary>Install with Nix</summary>
+  <summary>Homebrew</summary>
+
+  To install:
 
   ```sh
-  nix profile add github:qu8n/mddog   # install
-  nix run github:qu8n/mddog           # or try it without installing
+  brew install qu8n/tap/mddog
   ```
 
-  To update, run `nix profile upgrade mddog`.
+  To update:
+
+  ```sh
+  brew upgrade mddog
+  ```
+
+</details>
+
+<details>
+  <summary>Nix</summary>
+
+  To install:
+
+  ```sh
+  nix profile add github:qu8n/mddog
+  ```
+
+  To try it without installing:
+
+  ```sh
+  nix run github:qu8n/mddog
+  ```
+
+  To update:
+
+  ```sh
+  nix profile upgrade github:qu8n/mddog
+  ```
 
   To add it to your system flake instead, add the input:
 
@@ -70,36 +90,34 @@ To update, run `brew upgrade mddog`.
 <details>
   <summary>Uninstall</summary>
 
-  Remove the `mdd` binary, the image cache, and your config folder if you made one:
+First, remove the `mdd` binary:
 
-  ```sh
-  rm ~/.local/bin/mdd    # or, if you used Homebrew: brew uninstall mddog
-                         # or, if you used Nix: nix profile remove mddog
-  rm -rf ~/Library/Caches/mddog   # on Linux: rm -rf ~/.cache/mddog
-  rm -r ~/.config/mddog
-  ```
+- If you installed with the install script: `rm ~/.local/bin/mdd`
+- If you installed with Homebrew: `brew uninstall mddog`
+- If you installed with Nix: `nix profile remove mddog`
+- If you built from source: `cargo uninstall mddog`
+
+Next, remove the image cache:
+
+- On macOS: `rm -rf ~/Library/Caches/mddog`
+- On Linux: `rm -rf ~/.cache/mddog` (or `$XDG_CACHE_HOME/mddog` if you set it)
+
+Finally, remove your config directory if you made one: `rm -r ~/.config/mddog`
 
 </details>
 
 ## Basic usage
 
 ```sh
-mdd             # list Markdown files in the current directory to pick from
-mdd README.md   # view a file
+mdd                 # pick from the Markdown files in the current repo or directory
+mdd README.md       # view a specific file
 ```
 
 ## Next steps
 
 <Cards>
-  <Card title="Usage" href="/docs/usage">The ways to start mdd, from a file, a folder, or standard input.</Card>
+  <Card title="Usage" href="/docs/usage">Start mdd with a file, a directory, or standard input.</Card>
   <Card title="Key bindings" href="/docs/keys">Every key and mouse action in the viewer.</Card>
-  <Card title="Markdown support" href="/docs/markdown">What mddog draws, from GitHub Flavored Markdown, math, Mermaid, images, and HTML.</Card>
-  <Card title="Table of contents" href="/docs/table-of-contents">Jump between sections with the table of contents and section keys.</Card>
-  <Card title="Search" href="/docs/search">Find text on the page.</Card>
-  <Card title="Mouse support" href="/docs/mouse">Select and copy text, follow links, scroll wide blocks, and click the buttons on code blocks, diagrams, and details.</Card>
-  <Card title="File list" href="/docs/file-list">Pick a Markdown file from the current repo or folder.</Card>
-  <Card title="Reload and edit" href="/docs/reload-and-edit">The page reloads when the file changes, and opens in your editor with one key.</Card>
-  <Card title="Claude Code plugin" href="/docs/claude-code">View Markdown files in a pane beside the Claude Code chat.</Card>
+  <Card title="Markdown support" href="/docs/markdown">GitHub Flavored Markdown, math, Mermaid diagrams, images, and HTML, as mddog draws them.</Card>
   <Card title="Configuration" href="/docs/config">The config file and every key in it.</Card>
-  <Card title="Themes" href="/docs/themes">The built-in themes, and how to write your own.</Card>
 </Cards>

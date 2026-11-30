@@ -5,7 +5,6 @@
 @import 'fumadocs-ui/css/generated/notebook.css';
 @import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/preset.css';
-@import '@fontsource-variable/rubik/wght.css';
 
 /* Berkeley Mono is licensed, so it is served from our own Worker (fonts-worker/), not this repo. */
 @font-face {
@@ -24,10 +23,43 @@
   font-display: swap;
 }
 
-/* Inline code and code blocks use font-mono. Everything else uses Rubik. */
+/*
+ * The site code font. Allo's x-height is 5.4% taller than Berkeley Mono's
+ * (0.546 vs 0.518 of the em), so this scales Berkeley Mono to match and code
+ * sits level with the text around it. The terminal preview keeps the plain
+ * 'Berkeley Mono' faces, so its cell grid does not change.
+ */
+@font-face {
+  font-family: 'Berkeley Mono Code';
+  src: url('https://mddog-fonts.quanwnn2265.workers.dev/BerkeleyMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 105.4%;
+}
+
+@font-face {
+  font-family: 'Berkeley Mono Code';
+  src: url('https://mddog-fonts.quanwnn2265.workers.dev/BerkeleyMono-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 105.4%;
+}
+
+/* Allo by Josh Puckett (https://allo.joshpuckett.me), SIL Open Font License 1.1. */
+@font-face {
+  font-family: 'Allo';
+  src: url('./fonts/AlloVariable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Inline code and code blocks use font-mono. Everything else uses Allo. */
 @theme {
-  --font-sans: 'Rubik Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'Berkeley Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  --font-sans: 'Allo', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Berkeley Mono Code', 'Berkeley Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
 }
 
 /*

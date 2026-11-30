@@ -1,0 +1,30 @@
+---
+title: Why mddog?
+description: How mddog compares with text-based terminal viewers and with desktop editors.
+---
+
+## Existing ways to view Markdown
+
+### 1. Terminal Markdown viewers
+
+Examples: `glow`, `leaf`, and `mdcat`.
+
+These tools draw with the terminal's grid of text cells, where every character is the same size. So they fall back on workarounds, such as colors and `#` signs to tell heading levels apart.
+
+The same Markdown rendered by `glow` (left) vs mddog (right):
+
+<HeadingsPreview className="my-6" />
+
+These are great tools, but as I spent more time reading Markdown in the terminal, I wanted pages that looked like the real thing.
+
+### 2. Desktop editors
+
+Examples: VS Code and Obsidian.
+
+These tools draw the real page, but many of them are built on Electron, which makes them heavy and slow to start. I also find switching between my terminal and a desktop app disruptive.
+
+## Why mddog?
+
+mddog combines the best parts of both: it draws the real Markdown page, right in your terminal. And `mdd` is a single small binary, so it's lighter than a desktop app.
+
+<WhyMddogTable className="my-6" />

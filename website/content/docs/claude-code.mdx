@@ -12,11 +12,11 @@ You can open a file yourself, or ask Claude to show you one. The pane works in t
 ## Install
 
 1. [Install mddog](/docs#install)
-2. Run these commands to add the plugin to your marketplace and install it:
+2. Add the mddog marketplace and install the plugin:
 
-```sh
-claude plugin marketplace add qu8n/mddog && claude plugin install mddog@mddog
-```
+   ```sh
+   claude plugin marketplace add qu8n/mddog && claude plugin install mddog@mddog
+   ```
 
 ## Update
 
@@ -31,13 +31,13 @@ claude plugin marketplace add qu8n/mddog && claude plugin install mddog@mddog
 
 ## Usage
 
-- To activate this pane, you can either (a) invoke the `/mddog` command directly with either `/mddog <file.md>` or `/mddog @<file.md>` or (b) ask Claude to show you a file, e.g. `Show me the plan using mddog`
-- Once the pane is activated, you can scroll it with the mouse wheel or click inside it and use the arrow and page keys
+- To open the pane, run `/mddog <file.md>` (or `/mddog @<file.md>`), or ask Claude to show you a file, for example "Show me the plan using mddog"
+- Once the pane is open, you can scroll it with the mouse wheel or click inside it and use the arrow and page keys
 - The pane reloads when the file changes, so you will see Claude's edits as it makes them
 - If Claude opens the pane and you don't see it, the terminal is too narrow. Either zoom out, or run `/mddog <file.md>` yourself
 
 ## Limitations
 
-- Unlike the mddog TUI, you can't click links or select text inside a Claude Code pane
-- Claude Code shows images only in terminals it knows, such as Ghostty, iTerm2, kitty, and WezTerm. To get `/mddog` working in other terminals, try running `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1 claude` as a workaround
-- In the Claude Code desktop app, if `/mddog` is the first message of a new session, you may see the error `"/mddog isn't a command here"`. This is because the app checks the first message before the plugin has registered `/mddog`
+- Unlike `mdd` in the terminal, the pane doesn't let you click links or select text
+- Claude Code shows images only in terminals it knows, such as Ghostty, iTerm2, kitty, and WezTerm. In other terminals, start Claude Code with `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1 claude` as a workaround
+- In the Claude Code desktop app, if `/mddog` is the first message of a new session, you may see the error `/mddog isn't a command here`. This happens because the app checks the first message before the plugin has registered `/mddog`

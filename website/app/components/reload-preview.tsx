@@ -1,98 +1,112 @@
-import { MddogFrame, Page, StatusBar, useLoop } from '@/components/mddog-frame';
+import { Alert, MddogFrame, Page, StatusBar, useInView, useLoop } from '@/components/mddog-frame';
 import { previewLabels } from '@/components/mddog-preview-labels';
 import { cn } from '@/lib/cn';
+import { useEffect, useState } from 'react';
 
 /*
- * Live reload, as two terminal windows side by side: Vim on the left types a new open question and
- * saves it with :w, and mddog on the right shows the question as soon as the file is written. Then it
+ * Live reload, as two terminal windows side by side: Neovim on the left types a new warning and
+ * saves it with :w, and mddog on the right shows the warning as soon as the file is written. Then it
  * waits and starts again.
  */
 
-const COLS = 44;
-const ROWS = 20;
-/** Text columns: one fewer than the window, for the terminal's padding. */
-const TEXT_COLS = COLS - 1;
+const VIM_COLS = 34;
+const MDD_COLS = 56;
+const MDD_ROWS = 15;
 
-const fileLines = [
-  '## Rollout',
-  '',
-  '1. Ship to the beta group on Monday.',
-  '2. Watch the trail cache size for a week.',
-  '3. Ship to everyone. Then post the release notes.',
-  '',
-  '## Open questions',
-  '',
-  '- How long should a trail stay cached after the last trip?',
-];
+const fileLines: string[] = [];
 
-const newLine = '- Should the trail cache sync between phones?';
+const newText = '> [!WARNING]\n> No deploys during walkies';
 
-/** What Vim's command line says once the file is saved, with the real line and byte counts. */
 const written = (() => {
-  const lines = [...fileLines, newLine];
+  const lines = [...fileLines, ...newText.split('\n')];
   const bytes = lines.reduce((n, line) => n + line.length + 1, 0);
   return `"plan.md" ${lines.length}L, ${bytes}B written`;
 })();
 
-/** One moment of the loop: how much of the new line is typed, Vim's command line, and whether it's saved. */
-type Frame = { typed: number | null; cmd: string; saved: boolean };
+type Frame = { typed: number | null; cmd: string; insert: boolean; saved: boolean };
 
 type Step = Frame & { ms: number };
 
-/** The loop, one step per change on screen. */
 const steps: Step[] = [
-  { typed: null, cmd: '', saved: false, ms: 900 },
-  // `o` opens a new line in insert mode.
-  { typed: 0, cmd: '-- INSERT --', saved: false, ms: 400 },
-  ...Array.from({ length: newLine.length }, (_, i) => ({
+  { typed: null, cmd: '', insert: false, saved: false, ms: 900 },
+  { typed: 0, cmd: '', insert: true, saved: false, ms: 400 },
+  ...Array.from({ length: newText.length }, (_, i) => ({
     typed: i + 1,
-    cmd: '-- INSERT --',
+    cmd: '',
+    insert: true,
     saved: false,
-    ms: newLine[i] === ' ' ? 110 : 55,
+    ms: newText[i] === '\n' ? 220 : newText[i] === ' ' ? 90 : 50,
   })),
-  { typed: newLine.length, cmd: '', saved: false, ms: 500 },
-  { typed: newLine.length, cmd: ':', saved: false, ms: 180 },
-  { typed: newLine.length, cmd: ':w', saved: false, ms: 350 },
-  { typed: newLine.length, cmd: written, saved: true, ms: 3500 },
+  { typed: newText.length, cmd: '', insert: false, saved: false, ms: 500 },
+  { typed: newText.length, cmd: ':', insert: false, saved: false, ms: 180 },
+  { typed: newText.length, cmd: ':w', insert: false, saved: false, ms: 350 },
+  { typed: newText.length, cmd: written, insert: false, saved: true, ms: 3800 },
 ];
 
-/** Splits a line into screen rows, as Vim wraps it: at the last column, even inside a word. */
-function wrap(line: string) {
-  const rows = [];
-  for (let at = 0; at < line.length; at += TEXT_COLS) rows.push(line.slice(at, at + TEXT_COLS));
-  return rows.length ? rows : [''];
+function Cursor({ children = ' ', bar }: { children?: string; bar?: boolean }) {
+  return <span className={cn('mdd-vim-cursor', bar && 'mdd-nvim-bar')}>{children}</span>;
 }
 
-function Cursor({ children = ' ' }: { children?: string }) {
-  return <span className="mdd-vim-cursor">{children}</span>;
+function Highlight({ line }: { line: string }) {
+  const heading = line.match(/^(#+ )(.*)$/);
+  if (heading)
+    return (
+      <span className="mdd-nvim-h">
+        <span className="mdd-nvim-mark">{heading[1]}</span>
+        {heading[2]}
+      </span>
+    );
+  const item = line.match(/^(- |\d+\. |> )(.*)$/);
+  if (item)
+    return (
+      <>
+        <span className="mdd-nvim-mark">{item[1]}</span>
+        {item[2]}
+      </>
+    );
+  return <>{line}</>;
 }
 
-function Vim({ typed, cmd }: Frame) {
-  const insert = cmd === '-- INSERT --';
+function Nvim({ typed, cmd, insert }: Frame) {
   const onCmdLine = cmd.startsWith(':');
-  const rows = fileLines.flatMap(wrap).map((text) => <>{text}</>);
-  if (typed !== null) {
-    const text = newLine.slice(0, typed);
-    const lineRows = wrap(text);
-    // In insert mode the cursor sits after the text; in normal mode it's on the last character.
-    if (insert && text.length > 0 && text.length % TEXT_COLS === 0) lineRows.push('');
-    lineRows.forEach((part, j) => {
-      const last = j === lineRows.length - 1;
-      if (!last || onCmdLine) return rows.push(<>{part}</>);
-      if (insert || part === '') return rows.push(<>{part}<Cursor /></>);
-      rows.push(<>{part.slice(0, -1)}<Cursor>{part.slice(-1)}</Cursor></>);
-    });
-  }
-  const tildes = ROWS - 1 - rows.length;
+  const lines = typed === null ? [''] : [...fileLines, ...newText.slice(0, typed).split('\n')];
+  const current = lines.length - 1;
+  const col = typed === null ? 1 : Math.max(1, lines[current].length + (insert ? 1 : 0));
   return (
-    <div className="mdd-vim mdd-mono">
-      {rows.map((row, j) => (
-        <div key={j}>{row}</div>
-      ))}
-      {Array.from({ length: Math.max(tildes, 0) }, (_, j) => (
-        <div key={`~${j}`} className="mdd-vim-tilde">~</div>
-      ))}
-      <div className={cn(insert && 'mdd-b')}>
+    <div className="mdd-nvim mdd-mono">
+      <div className="mdd-nvim-buffer">
+        {lines.map((line, i) => {
+          const here = i === current && !onCmdLine;
+          return (
+            <div key={i} className={cn(here && 'mdd-nvim-current')}>
+              <span className="mdd-nvim-nr">{String(i + 1).padStart(3)} </span>
+              {here && typed !== null ? (
+                insert ? (
+                  <>
+                    <Highlight line={line} />
+                    <Cursor bar />
+                  </>
+                ) : (
+                  <>
+                    <Highlight line={line.slice(0, -1)} />
+                    <Cursor>{line.slice(-1) || ' '}</Cursor>
+                  </>
+                )
+              ) : (
+                <Highlight line={line} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mdd-nvim-status">
+        <span className={cn('mdd-nvim-mode', insert && 'mdd-nvim-insert')}>{insert ? ' INSERT ' : ' NORMAL '}</span>
+        <span className="mdd-nvim-file"> plan.md </span>
+        <span className="mdd-nvim-pos">
+          {lines.length}:{col}{' '}
+        </span>
+      </div>
+      <div>
         {cmd}
         {onCmdLine && <Cursor />}
       </div>
@@ -103,33 +117,43 @@ function Vim({ typed, cmd }: Frame) {
 function Preview({ saved }: Frame) {
   return (
     <Page>
-      <h2>Rollout</h2>
-      <ol>
-        <li>Ship to the beta group on Monday.</li>
-        <li>Watch the trail cache size for a week.</li>
-        <li>Ship to everyone. Then post the release notes.</li>
-      </ol>
-      <h2>Open questions</h2>
-      <ul>
-        <li>How long should a trail stay cached after the last trip?</li>
-        {saved && <li>Should the trail cache sync between phones?</li>}
-      </ul>
+      {saved && (
+        <Alert kind="warning">
+          <p>No deploys during walkies</p>
+        </Alert>
+      )}
     </Page>
   );
 }
 
-export function ReloadPreview({ className }: { className?: string }) {
-  const frame = useLoop(steps);
+function useStacked() {
+  const [stacked, setStacked] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(width < 640px)');
+    const read = () => setStacked(query.matches);
+    read();
+    query.addEventListener('change', read);
+    return () => query.removeEventListener('change', read);
+  }, []);
+  return stacked;
+}
+
+export function ReloadPreview({ className, pace }: { className?: string; pace?: number }) {
+  const compact = useStacked();
+  const rows = compact ? 8 : MDD_ROWS;
+  const [group, inView] = useInView<HTMLDivElement>();
+  const frame = useLoop(steps, pace, inView);
   return (
-    <div role="group" aria-label={previewLabels.ReloadPreview} className={cn('grid gap-4 sm:grid-cols-2', className)}>
-      <MddogFrame label="Vim typing a new open question into plan.md and saving it" cols={COLS} rows={ROWS} bar={null}>
-        <Vim {...frame} />
+    <div ref={group} role="group" aria-label={previewLabels.ReloadPreview} className={cn('mdd-reload', compact && 'mdd-reload-compact', className)} data-saved={frame.saved || undefined}>
+      <MddogFrame label="Neovim typing a new warning into plan.md and saving it" command="nvim plan.md" cols={VIM_COLS} rows={compact ? rows : null} bar={null}>
+        <Nvim {...frame} />
       </MddogFrame>
       <MddogFrame
-        label="mddog showing plan.md, which reloads when Vim saves it"
-        cols={COLS}
-        rows={ROWS}
-        bar={<StatusBar left="plan.md › Rollout" hints={[['?', 'help']]} pos="100%" />}
+        label="mddog showing plan.md, which reloads when Neovim saves it"
+        command="mdd plan.md"
+        cols={compact ? VIM_COLS : MDD_COLS}
+        rows={rows}
+        bar={<StatusBar left="plan.md" hints={[['?', 'help']]} pos="100%" />}
       >
         <Preview {...frame} />
       </MddogFrame>

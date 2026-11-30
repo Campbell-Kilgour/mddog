@@ -73,7 +73,7 @@ function DemoDiagram() {
 function ThemeWindow({ theme, front }: { theme: Theme; front: boolean }) {
   return (
     <div className="mdd mdd-window" data-theme={theme} aria-hidden>
-      <TitleBar inactive={!front} />
+      <TitleBar inactive={!front} command="mdd theme-demo.md" />
       <div className="mdd-screen">
         <div className="mdd-page">
           <h1>Theme demo</h1>

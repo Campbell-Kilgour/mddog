@@ -1,179 +1,334 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CodeBlock,
   CodeCopiedIcon,
   CopyIcon,
   ExpandIcon,
-  type Hint,
+  KeyPress,
   MddogFrame,
   OcticonCheck,
   OcticonCopy,
   Page,
+  type PointerStep,
   StatusBar,
+  Tip,
+  useInView,
+  useLoop,
+  usePointer,
 } from '@/components/mddog-frame';
 import { previewLabels } from '@/components/mddog-preview-labels';
-import { PlanDiagram, PlanDiagramSvg } from '@/components/mddog-previews';
-
-/*
- * Mouse previews for the Mouse support page. Each one works as mddog does: the buttons copy to the
- * clipboard, show "Copied!" and a green check for two seconds, and say what they copied in the status bar.
- */
+import { PlanDiagram, PlanDiagramSvg, WideTable } from '@/components/mddog-previews';
+import { cn } from '@/lib/cn';
 
 type PreviewProps = { className?: string };
 
-/** How long a copy button shows its check, as COPY_FEEDBACK in src/viewer/view.rs. */
-const COPY_FEEDBACK_MS = 2000;
+const phrase = 'None for force pushes';
 
-/** Copies text and remembers which button did it, for two seconds. */
-function useCopy<T extends string>() {
-  const [copied, setCopied] = useState<T | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = (which: T, text: string) => {
-    void navigator.clipboard?.writeText(text).catch(() => {});
-    setCopied(which);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(null), COPY_FEEDBACK_MS);
-  };
-  return [copied, copy] as const;
-}
+type SelectStep = PointerStep<'phrase' | 'word'> & { sel?: number; word?: boolean; key?: string; copied?: boolean; ms: number };
 
-/** The label mddog draws to the left of a button. */
-function Tip({ children }: { children: string }) {
-  return <span className="mdd-tip">{children}</span>;
-}
+const selectSteps: SelectStep[] = [
+  { id: 0, at: 'rest', ms: 900 },
+  { id: 1, at: 'phrase', frac: 0, ms: 700 },
+  ...Array.from({ length: 10 }, (_, i) => ({ id: 2 + i, at: 'phrase' as const, frac: (i + 1) / 10, drag: true, sel: Math.round(((i + 1) / 10) * phrase.length), ms: 70 })),
+  { id: 12, at: 'phrase', frac: 1, sel: phrase.length, ms: 500 },
+  { id: 13, at: 'phrase', frac: 1, sel: phrase.length, key: 'Cmd-c', copied: true, ms: 1800 },
+  { id: 14, at: 'word', sel: phrase.length, ms: 800 },
+  { id: 15, at: 'word', press: true, ms: 160 },
+  { id: 16, at: 'word', press: true, word: true, ms: 1500 },
+  { id: 17, at: 'rest', word: true, ms: 700 },
+];
 
-/** A selection just copied with Cmd-c: the selected words in the selection color, and the notice mddog shows. */
 export function SelectPreview({ className }: PreviewProps) {
+  const [frame, inView] = useInView<HTMLElement>();
+  const step = useLoop(selectSteps, 1, inView, { ...selectSteps.find((s) => s.copied)!, key: undefined });
+  const { stage, keep, pointer } = usePointer(step);
+  const sel = step.sel ?? 0;
   return (
     <MddogFrame
+      ref={frame}
       label={previewLabels.SelectPreview}
+      command="mdd handbook.md"
       className={className}
       rows={9}
-      bar={<StatusBar left=" Copied the selection " />}
+      bar={<StatusBar left={step.copied ? ' Copied the selection ' : 'handbook.md'} />}
     >
-      <Page>
-        <h2>Water</h2>
-        <p>
-          Carry a litre for every two hours of walking, and more on hot days.{' '}
-          <span className="mdd-sel">Refill from streams only above the last farm</span>, and boil or filter what you
-          take.
-        </p>
-      </Page>
+      <div ref={stage} className="lp-click-stage">
+        <Page>
+          <h2>Treats</h2>
+          <p>
+            Three treats per merged PR and one per green build.{' '}
+            <span ref={keep('phrase')}>
+              {sel > 0 && <span className="mdd-sel">{phrase.slice(0, sel)}</span>}
+              {phrase.slice(sel)}
+            </span>
+            , however good the reason, and{' '}
+            <span ref={keep('word')} className={cn(step.word && 'mdd-sel')}>
+              finance
+            </span>{' '}
+            checks the count every month.
+          </p>
+        </Page>
+        {pointer}
+      </div>
+      <KeyPress id={step.id} label={step.key} />
     </MddogFrame>
   );
 }
 
-const installCode = 'curl -fsSL https://mddog.pages.dev/install.sh | sh';
+type CopyStep = PointerStep<'copy'> & { copied?: boolean; ms: number };
+
+const copySteps: CopyStep[] = [
+  { id: 0, at: 'rest', ms: 1000 },
+  { id: 1, at: 'copy', ms: 1000 },
+  { id: 2, at: 'copy', press: true, copied: true, ms: 1300 },
+  { id: 3, at: 'rest', copied: true, ms: 700 },
+  { id: 4, at: 'rest', ms: 800 },
+];
 
 export function CodeCopyPreview({ className }: PreviewProps) {
-  const [copied, copy] = useCopy<'code'>();
-  const [hover, setHover] = useState(false);
+  const [frame, inView] = useInView<HTMLElement>();
+  const step = useLoop(copySteps, 1, inView, { ...copySteps[2], press: false });
+  const { stage, keep, pointer } = usePointer(step);
+  const hover = step.at === 'copy';
   return (
     <MddogFrame
+      ref={frame}
       label={previewLabels.CodeCopyPreview}
+      command="mdd install.md"
       className={className}
       rows={11}
-      bar={<StatusBar left={copied ? ' Copied the code ' : 'install.md'} />}
+      bar={<StatusBar left={step.copied ? ' Copied the code ' : 'install.md'} />}
     >
-      <Page>
-        <h2>Install</h2>
-        <p>Run this in your terminal:</p>
-        <CodeBlock
-          button={
-            <span
-              className="mdd-copy mdd-live"
-              data-copied={copied ? true : undefined}
-              onMouseEnter={() => setHover(true)}
-              onMouseLeave={() => setHover(false)}
-              onClick={() => copy('code', installCode)}
-            >
-              {copied ? <CodeCopiedIcon /> : <CopyIcon />}
-              {copied ? <Tip>Copied!</Tip> : hover && <Tip>Copy code to clipboard</Tip>}
-            </span>
-          }
-        >
-          <span className="mdd-line">
-            {installCode}
-          </span>
-        </CodeBlock>
-      </Page>
+      <div ref={stage} className="lp-click-stage">
+        <Page>
+          <h2>Install</h2>
+          <p>Run this in your terminal:</p>
+          <CodeBlock
+            button={
+              <span ref={keep('copy')} className={cn('mdd-copy', hover && 'lp-hovered')} data-copied={step.copied || undefined}>
+                {step.copied ? <CodeCopiedIcon /> : <CopyIcon />}
+                {step.copied ? <Tip>Copied!</Tip> : hover && <Tip>Copy code to clipboard</Tip>}
+              </span>
+            }
+          >
+            <span className="mdd-line">curl -fsSL https://mddog.pages.dev/install.sh | sh</span>
+          </CodeBlock>
+        </Page>
+        {pointer}
+      </div>
     </MddogFrame>
   );
 }
 
-const planSource = `flowchart LR
-  gpx[GPX files] --> parse(Parse trails)
-  api[Weather API] --> forecast(Forecast)
-  parse --> score{Score}
-  forecast --> score
-  score --> top[Top 3 hikes]`;
+type ScrollStep = PointerStep<'bar'> & { scroll: number; ms: number };
 
-const expandedHints: Hint[] = [
-  ['q', 'quit'],
-  ['Esc', 'back to the page'],
+const dragTo = (from: number, to: number, id: number): ScrollStep[] =>
+  Array.from({ length: 14 }, (_, i) => ({ id: id + i, at: 'bar', bottom: true, drag: true, scroll: from + ((to - from) * (i + 1)) / 14, ms: 60 }));
+
+const scrollSteps: ScrollStep[] = [
+  { id: 0, at: 'rest', scroll: 0, ms: 1000 },
+  { id: 1, at: 'bar', bottom: true, scroll: 0, ms: 800 },
+  { id: 2, at: 'bar', bottom: true, press: true, scroll: 0, ms: 300 },
+  ...dragTo(0, 1, 10),
+  { id: 30, at: 'bar', bottom: true, scroll: 1, ms: 1300 },
+  { id: 31, at: 'bar', bottom: true, press: true, scroll: 1, ms: 300 },
+  ...dragTo(1, 0, 40),
+  { id: 60, at: 'bar', bottom: true, scroll: 0, ms: 600 },
+  { id: 61, at: 'rest', scroll: 0, ms: 900 },
+];
+
+export function WideTablePreview({ className }: PreviewProps) {
+  const [frame, inView] = useInView<HTMLElement>();
+  const step = useLoop(scrollSteps, 1, inView, scrollSteps.find((s) => s.id === 30));
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const [shown, setShown] = useState(0.5);
+  useEffect(() => {
+    const measure = () => {
+      const el = scroller.current;
+      if (el) setShown(el.clientWidth / el.scrollWidth);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  const at = useMemo(() => ({ ...step, frac: shown / 2 + step.scroll * (1 - shown) }), [step, shown]);
+  const { stage, keep, pointer } = usePointer(at);
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = step.scroll * (el.scrollWidth - el.clientWidth);
+  }, [step]);
+  return (
+    <MddogFrame
+      ref={frame}
+      label={previewLabels.WideTablePreview}
+      command="mdd bark-log.md"
+      className={className}
+      bar={<StatusBar left="bark-log.md" />}
+    >
+      <div ref={stage} className="lp-click-stage">
+        <WideTable
+          scroller={(el) => {
+            scroller.current = el;
+            keep('bar')(el);
+          }}
+        />
+        {pointer}
+      </div>
+    </MddogFrame>
+  );
+}
+
+type DiagramStep = PointerStep<'expand' | 'dcopy'> & { expanded?: boolean; dcopied?: boolean; key?: string; ms: number };
+
+const diagramSteps: DiagramStep[] = [
+  { id: 0, at: 'rest', ms: 900 },
+  { id: 1, at: 'expand', ms: 800 },
+  { id: 2, at: 'expand', press: true, expanded: true, ms: 1600 },
+  { id: 3, at: 'rest', key: 'Esc', ms: 900 },
+  { id: 4, at: 'dcopy', ms: 800 },
+  { id: 5, at: 'dcopy', press: true, dcopied: true, ms: 1300 },
+  { id: 6, at: 'rest', dcopied: true, ms: 700 },
+  { id: 7, at: 'rest', ms: 600 },
 ];
 
 export function DiagramButtonsPreview({ className }: PreviewProps) {
-  const [copied, copy] = useCopy<'diagram'>();
-  const [expanded, setExpanded] = useState(false);
-  // mddog closes the expanded diagram on a click, and on any key but q and Ctrl-c, which quit.
-  useEffect(() => {
-    if (!expanded) return;
-    const close = (e: KeyboardEvent) => {
-      if (e.key === 'q' || e.key === 'Q' || (e.ctrlKey && e.key === 'c')) return;
-      setExpanded(false);
-    };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [expanded]);
-  const bar = expanded ? (
-    <StatusBar left="pipeline.md" hints={expandedHints} />
+  const [frame, inView] = useInView<HTMLElement>();
+  const step = useLoop(diagramSteps, 1, inView, { ...diagramSteps[5], press: false });
+  const { stage, keep, pointer } = usePointer(step);
+  const bar = step.expanded ? (
+    <StatusBar
+      left="on-call.md"
+      hints={[
+        ['q', 'quit'],
+        ['Esc', 'back to the page'],
+      ]}
+    />
   ) : (
-    <StatusBar left={copied ? ' Copied the diagram source ' : 'pipeline.md'} />
+    <StatusBar left={step.dcopied ? ' Copied the diagram source ' : 'on-call.md'} />
   );
   return (
-    <MddogFrame label={previewLabels.DiagramButtonsPreview} className={className} rows={16} bar={bar}>
-      {expanded ? (
-        <div className="mdd-expanded mdd-live" onClick={() => setExpanded(false)}>
-          <PlanDiagramSvg />
-        </div>
-      ) : (
-        <Page>
-          <h2>How a plan gets made</h2>
-          <PlanDiagram
-            buttons={
-              <div className="mdd-diagram-buttons">
-                <span className="mdd-live" onClick={() => setExpanded(true)}>
-                  <ExpandIcon />
-                </span>
-                <span
-                  className="mdd-live"
-                  data-copied={copied ? true : undefined}
-                  onClick={() => copy('diagram', planSource)}
-                >
-                  {copied ? <OcticonCheck /> : <OcticonCopy />}
-                  {copied && <Tip>Copied!</Tip>}
-                </span>
-              </div>
-            }
-          />
-        </Page>
-      )}
+    <MddogFrame ref={frame} label={previewLabels.DiagramButtonsPreview} command="mdd on-call.md" className={className} rows={16} bar={bar}>
+      <div ref={stage} className="lp-click-stage">
+        {step.expanded ? (
+          <div className="mdd-expanded">
+            <PlanDiagramSvg />
+          </div>
+        ) : (
+          <Page>
+            <h2>How an incident gets opened</h2>
+            <PlanDiagram
+              buttons={
+                <div className="mdd-diagram-buttons">
+                  <span ref={keep('expand')} className={cn(step.at === 'expand' && 'lp-hovered')}>
+                    <ExpandIcon />
+                  </span>
+                  <span ref={keep('dcopy')} className={cn(step.at === 'dcopy' && 'lp-hovered')} data-copied={step.dcopied || undefined}>
+                    {step.dcopied ? <OcticonCheck /> : <OcticonCopy />}
+                    {step.dcopied && <Tip>Copied!</Tip>}
+                  </span>
+                </div>
+              }
+            />
+          </Page>
+        )}
+        {pointer}
+      </div>
+      <KeyPress id={step.id} label={step.key} />
     </MddogFrame>
   );
 }
 
+type DetailsStep = PointerStep<'summary'> & { open?: boolean; ms: number };
+
+const detailsSteps: DetailsStep[] = [
+  { id: 0, at: 'rest', ms: 1000 },
+  { id: 1, at: 'summary', ms: 800 },
+  { id: 2, at: 'summary', press: true, open: true, ms: 2000 },
+  { id: 3, at: 'summary', press: true, ms: 1000 },
+  { id: 4, at: 'rest', ms: 600 },
+];
+
 export function DetailsPreview({ className }: PreviewProps) {
+  const [frame, inView] = useInView<HTMLElement>();
+  const step = useLoop(detailsSteps, 1, inView, { ...detailsSteps[2], press: false });
+  const { stage, keep, pointer } = usePointer(step);
   return (
-    <MddogFrame label={previewLabels.DetailsPreview} className={className} rows={9} bar={<StatusBar left="plan.md" />}>
-      <Page>
-        <h2>Open questions</h2>
-        <details>
-          <summary>Should the cache keep starred trails?</summary>
-          <p>Yes, until the user removes the star. Starred trails don't count toward the 30 day cleanup.</p>
-        </details>
-      </Page>
+    <MddogFrame ref={frame} label={previewLabels.DetailsPreview} command="mdd plan.md" className={className} rows={9} bar={<StatusBar left="plan.md" />}>
+      <div ref={stage} className="lp-click-stage">
+        <Page>
+          <h2>Open questions</h2>
+          <details open={step.open ?? false}>
+            <summary tabIndex={-1}>
+              <span ref={keep('summary')}>Should the cat count as a squirrel?</span>
+            </summary>
+            <p>No. The cat lives here. Log it as a visitor and don't open an incident.</p>
+          </details>
+        </Page>
+        {pointer}
+      </div>
+    </MddogFrame>
+  );
+}
+
+type LinkPage = 'readme' | 'onboarding' | 'walk';
+
+type LinkStep = PointerStep<'guide' | 'log'> & { page: LinkPage; hover?: string; key?: string; ms: number };
+
+const linkSteps: LinkStep[] = [
+  { id: 0, at: 'rest', page: 'readme', ms: 1000 },
+  { id: 1, at: 'guide', page: 'readme', hover: 'docs/onboarding.md', ms: 1100 },
+  { id: 2, at: 'guide', press: true, page: 'onboarding', ms: 1800 },
+  { id: 3, at: 'rest', page: 'readme', key: 'Backspace', ms: 1300 },
+  { id: 4, at: 'log', page: 'readme', hover: 'walk-log.md#tuesday', ms: 1100 },
+  { id: 5, at: 'log', press: true, page: 'walk', ms: 1800 },
+  { id: 6, at: 'rest', page: 'readme', key: 'Ctrl-o', ms: 1400 },
+];
+
+const linkFiles: Record<LinkPage, string> = { readme: 'README.md', onboarding: 'docs/onboarding.md', walk: 'walk-log.md' };
+
+export function LinksPreview({ className }: PreviewProps) {
+  const [frame, inView] = useInView<HTMLElement>();
+  const step = useLoop(linkSteps, 1, inView, linkSteps[1]);
+  const { stage, keep, pointer } = usePointer(step);
+  return (
+    <MddogFrame
+      ref={frame}
+      label={previewLabels.LinksPreview}
+      command="mdd README.md"
+      className={className}
+      rows={10}
+      bar={<StatusBar left={step.hover ?? linkFiles[step.page]} pos={step.page === 'walk' ? '60%' : '0%'} />}
+    >
+      <div ref={stage} className="lp-click-stage">
+        <Page>
+          {step.page === 'readme' && (
+            <>
+              <h2>Good Boy Inc</h2>
+              <p>
+                Docs, plans, and incident notes for the team. New hires should start with the{' '}
+                <a ref={keep('guide')}>onboarding guide</a>.
+              </p>
+              <p>
+                For where everyone went this week, see the <a ref={keep('log')}>walk log</a>.
+              </p>
+            </>
+          )}
+          {step.page === 'onboarding' && (
+            <>
+              <h2>Getting started</h2>
+              <p>Your first week, day by day. Meet the team, sniff the codebase, and pick a bed near the window.</p>
+            </>
+          )}
+          {step.page === 'walk' && (
+            <>
+              <h2>Tuesday</h2>
+              <p>Two walks, 3 km each. The second one was cut short when the rain started.</p>
+            </>
+          )}
+        </Page>
+        {pointer}
+      </div>
+      <KeyPress id={step.id} label={step.key} />
     </MddogFrame>
   );
 }

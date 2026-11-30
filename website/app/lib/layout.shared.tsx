@@ -16,10 +16,9 @@ export function homeOptions(): Omit<HomeLayoutProps, 'children'> {
     ...baseOptions(),
     links: [
       { text: 'Docs', url: '/docs' },
-      { text: 'Compare', url: '/#why', active: 'none' },
       { text: 'Features', url: '/#features', active: 'none' },
       { text: 'Themes', url: '/#themes', active: 'none' },
-      { text: 'Claude Code', url: '/#claude-code', active: 'none' },
+      { text: 'Releases', url: `https://github.com/${gitConfig.user}/${gitConfig.repo}/releases`, external: true },
     ],
     // Fit the nav content to the page column: max-w-6xl with px-4 sm:px-6.
     className:

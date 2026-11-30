@@ -2,11 +2,12 @@
   "pages": [
     "---Getting started---",
     "index",
+    "why-mddog",
     "usage",
     "---Features---",
     "markdown",
     "table-of-contents",
-    "search",
+    "find",
     "mouse",
     "file-list",
     "reload-and-edit",

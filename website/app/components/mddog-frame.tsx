@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 import './mddog-preview.css';
 
@@ -11,7 +11,11 @@ export function MddogFrame({
   bar,
   rows = 24,
   cols = 84,
+  theme,
+  live,
+  command,
   className,
+  ref,
   children,
 }: {
   /** Says what the frame shows, for screen readers. */
@@ -19,19 +23,23 @@ export function MddogFrame({
   /** The status bar, or null for a frame without one. */
   bar: ReactNode;
   /** Terminal rows, status bar included. More rows make the frame taller. */
-  rows?: number;
+  rows?: number | null;
   /** Terminal columns. More columns draw everything smaller in the same width. */
   cols?: number;
+  theme?: string;
+  live?: boolean;
+  command?: string;
   className?: string;
+  ref?: Ref<HTMLElement>;
   children: ReactNode;
 }) {
   return (
     // One labeled picture for screen readers, like the screenshot it replaces.
     // The drawing inside stays real text for the mouse, but its sample headings
     // and tables would read as part of the page, so it's hidden from them.
-    <figure role="img" aria-label={label} className={cn('mdd-wrap not-prose', className)}>
-      <div className="mdd" aria-hidden style={frameSize(cols, rows)}>
-        <TitleBar />
+    <figure ref={ref} role={live ? 'group' : 'img'} aria-label={label} className={cn('mdd-wrap not-prose', className)}>
+      <div className="mdd" aria-hidden={!live} data-theme={theme} style={frameSize(cols, rows)}>
+        <TitleBar command={command} />
         <div className="mdd-screen">{children}</div>
         {bar}
       </div>
@@ -46,20 +54,24 @@ const TITLE_BAR = 30;
  * A window's size: the title bar, then cells of 9.5 x 19 of its pixels. Each of its lengths is a multiple
  * of --u, so more columns make --u smaller.
  */
-function frameSize(cols: number, rows: number) {
+function frameSize(cols: number, rows: number | null) {
   return {
-    aspectRatio: `${cols * 9.5} / ${rows * 19 + TITLE_BAR}`,
+    aspectRatio: rows === null ? undefined : `${cols * 9.5} / ${rows * 19 + TITLE_BAR}`,
     '--u': `calc(100cqw / ${cols * 9.5})`,
   } as React.CSSProperties;
 }
 
-/** A macOS title bar with only the traffic lights. An inactive window draws them gray. */
-export function TitleBar({ inactive }: { inactive?: boolean }) {
+export function TitleBar({ inactive, command }: { inactive?: boolean; command?: string }) {
   return (
     <div className="mdd-titlebar" data-inactive={inactive || undefined}>
       <span />
       <span />
       <span />
+      {command && (
+        <code className="mdd-title">
+          <i>$</i> {command}
+        </code>
+      )}
     </div>
   );
 }
@@ -222,23 +234,108 @@ export function CodeCopiedIcon() {
   );
 }
 
+export function useInView<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const watch = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.5 });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  return [ref, inView] as const;
+}
+
 /**
  * Plays a preview's steps in a loop, each for its `ms`, and returns the one on screen. Before the page
- * runs scripts, and when motion is reduced, it holds the last step.
+ * runs scripts, and when motion is reduced, it holds `still`, the frame that shows the feature best,
+ * or the last step.
  */
-export function useLoop<T extends { ms: number }>(steps: T[]): T {
+export function useLoop<T extends { ms: number }>(steps: T[], pace = 1, active = true, still?: T): T {
   const [i, setI] = useState<number | null>(null);
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!active) {
+      setI(0);
+      return;
+    }
     let step = 0;
     let timer: ReturnType<typeof setTimeout>;
     const next = () => {
       setI(step);
-      timer = setTimeout(next, steps[step].ms);
+      timer = setTimeout(next, steps[step].ms * pace);
       step = (step + 1) % steps.length;
     };
     next();
     return () => clearTimeout(timer);
-  }, [steps]);
-  return steps[i ?? steps.length - 1];
+  }, [steps, pace, active]);
+  return i === null ? (still ?? steps[steps.length - 1]) : steps[i];
+}
+
+/** How long a copy button shows its check, as COPY_FEEDBACK in src/viewer/view.rs. */
+const COPY_FEEDBACK_MS = 2000;
+
+export function useCopy<T extends string>() {
+  const [copied, setCopied] = useState<T | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = (which: T, text: string) => {
+    void navigator.clipboard?.writeText(text).catch(() => {});
+    setCopied(which);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(null), COPY_FEEDBACK_MS);
+  };
+  return [copied, copy] as const;
+}
+
+export function Tip({ children }: { children: string }) {
+  return <span className="mdd-tip">{children}</span>;
+}
+
+export function KeyPress({ id, label }: { id: string | number; label?: string }) {
+  return <span className="lp-keys">{label && <kbd key={id} className="lp-keypress">{label}</kbd>}</span>;
+}
+
+function PointerIcon() {
+  return (
+    <svg viewBox="0 0 16 24" aria-hidden>
+      <path d="M1 1v19.5l4.6-4.4 3 6.9 3.3-1.4-3-6.8H15z" fill="#000" stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export type PointerStep<S extends string> = { id: number; at: S | 'rest' | 'center'; frac?: number; bottom?: boolean; drag?: boolean; press?: boolean };
+
+export function usePointer<S extends string>(step: PointerStep<S>) {
+  const stage = useRef<HTMLDivElement>(null);
+  const targets = useRef<Partial<Record<string, HTMLElement | null>>>({});
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const place = () => {
+      const box = stage.current?.getBoundingClientRect();
+      if (!box) return;
+      if (step.at === 'rest') return setPos({ x: box.width * 0.84, y: box.height * 0.86 });
+      if (step.at === 'center') return setPos({ x: box.width * 0.5, y: box.height * 0.5 });
+      const el = targets.current[step.at];
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const x = step.frac === undefined ? r.left - box.left + r.width / 2 : r.left - box.left + r.width * step.frac;
+      setPos({ x, y: step.bottom ? r.bottom - box.top - 3 : r.top - box.top + r.height / 2 });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [step]);
+  const keep = (spot: S) => (el: HTMLElement | null) => {
+    targets.current[spot] = el;
+  };
+  const pointer = pos && (
+    <span className={cn('lp-pointer', step.drag && 'lp-pointer-drag')} style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}>
+      <span key={step.press ? step.id : 'idle'} className={cn('lp-pointer-icon', step.press && 'lp-pointer-press')}>
+        <PointerIcon />
+      </span>
+    </span>
+  );
+  return { stage, keep, pointer };
 }

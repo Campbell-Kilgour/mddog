@@ -3,7 +3,7 @@ title: Key bindings
 description: Every key and mouse action in the viewer.
 ---
 
-In the viewer, press `?` to see the full list. The bottom row also shows hints for some keys. Click a hint to run its key.
+In the viewer, press `?` to see the full list. The status bar at the bottom also shows hints for some keys. Click a hint to run its key.
 
 ## Scroll
 
@@ -24,31 +24,33 @@ In the viewer, press `?` to see the full list. The bottom row also shows hints f
 
 | Key | Does |
 |---|---|
-| `f` | Put a label on every link, button and `<details>` summary on screen, as [Vimium](https://vimium.github.io/) does |
+| `f` | Put a label on every link, button, and `<details>` summary on screen, as [Vimium](https://vimium.github.io/) does |
 | Type a label | Click what it labels: open a link, copy a code block, open or close a `<details>`, zoom or expand a diagram |
 | `Backspace` | Take back the last letter typed, or remove the labels when nothing is typed |
-| `Esc`, or a key no label goes on with | Remove the labels |
+| `Esc`, or a key that starts no label | Remove the labels |
 
 ## Mouse
 
 | Action | Does |
 |---|---|
-| Click a link | Open it in the browser. A `#` link scrolls to its heading |
+| Click a link | Open it in the browser, or in mddog for a Markdown file. A `#` link scrolls to its heading |
 | Click a button | Copy a code block, open or close a `<details>`, or zoom or expand a diagram |
-| Drag, double-click | Select text, select a word |
-| `Cmd-c`/`Super-c` | Copy the selected text |
+| Drag | Select text |
+| Double-click | Select a word |
+| `Cmd-c` (`Super-c` on Linux) | Copy the selected text |
 | Drag a scroll bar | Scroll that code block or table sideways |
-| Click the bottom row | Run the key named where you click |
+| Click a hint in the status bar | Run its key |
 
 See [Mouse support](/docs/mouse) for what each click does.
 
-## Search
+## Find in page
 
 | Key | Does |
 |---|---|
-| `/`, `Ctrl-f` | Open the search prompt. `Enter` searches. `Esc`, or `Backspace` in an empty prompt, cancels |
-| `n` `N`, `Enter` | Go to the next or previous match |
-| `Esc` | Clear the search, or close the table of contents |
+| `/`, `Ctrl-f` | Open the find prompt. `Enter` runs it. `Esc`, or `Backspace` in an empty prompt, cancels |
+| `n`, `Enter` | Go to the next match |
+| `N` | Go to the previous match |
+| `Esc` | Clear the matches, or close the table of contents |
 | `Ctrl-u` `Ctrl-w` | In the prompt: clear the text, or delete the last word |
 
 A query in all lowercase ignores case. A query with any uppercase letter matches case exactly.
@@ -61,7 +63,7 @@ A query in all lowercase ignores case. A query with any uppercase letter matches
 | `1` to `9` | Jump to the Nth section. Press the same digit again to step through its subsections |
 | `0` | Make the next repeated digit step backward through subsections |
 | `J` `K`, `]]` `[[` | Go to the next or previous section |
-| `D` `U`, wheel over the list | Scroll the list in the table of contents. You can also drag its scroll bar |
+| `D` `U`, wheel over the list | Scroll the table of contents. You can also drag its scroll bar |
 | Click an entry | Jump to that section |
 
 ## Other
@@ -72,9 +74,9 @@ A query in all lowercase ignores case. A query with any uppercase letter matches
 | `e` | Open the file in `$EDITOR` (`vi` if it's not set), then reload it |
 | `c` | Copy the file's Markdown source |
 | `?` | Show the key list. Press `?` or `Esc` to go back to the page |
-| `Ctrl-p` | Open the file list for the file's repo, or the current folder |
+| `Ctrl-p` | Open the file list for the file's repo, or the current directory |
 | `T` | Open the [theme list](/docs/themes#switch-themes) |
-| `Ctrl-z` | Pause mddog and go back to the shell. Run `fg` to come back. Works in the search prompt and help too |
+| `Ctrl-z` | Pause mddog and go back to the shell. Run `fg` to come back. Also works in the find prompt and the key list |
 | `q`, `Ctrl-c` | Quit |
 
 ## File list

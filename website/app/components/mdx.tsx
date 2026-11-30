@@ -3,6 +3,7 @@ import { CheckCircleIcon, InfoIcon, LightbulbIcon, WarningCircleIcon, WarningIco
 import defaultMdxComponents from 'fumadocs-ui/mdx';
 import * as previews from '@/components/mddog-previews';
 import * as mousePreviews from '@/components/mouse-previews';
+import { HeadingsPreview } from '@/components/headings-preview';
 import { ReloadPreview } from '@/components/reload-preview';
 import { ThemesPreview } from '@/components/theme-previews';
 import { No, WhyMddogTable, Yes } from '@/components/why-mddog-table';
@@ -49,6 +50,7 @@ export function getMDXComponents(components?: MDXComponents) {
     No,
     ThemesPreview,
     ReloadPreview,
+    HeadingsPreview,
     ...previews,
     ...mousePreviews,
     ...components,

@@ -1,26 +1,26 @@
 ---
 title: File list
-description: Pick a Markdown file from the current repo or folder.
+description: Pick a Markdown file from the current repo or directory.
 ---
 
-mddog provides a file list view that lets you search, browse, and open Markdown files in the current directory or Git repo. Each row shows a file's path, its first heading, and how old it is, and the selected file gets a preview.
+The file list lets you filter, browse, and open the Markdown files in the current Git repo or directory. Each row shows a file's path, first heading, and age. A preview beside the list shows the top of the selected file.
 
-<FileListPreview className="my-6" />
-
-You can open it in one of two ways:
+You can open it in two ways:
 
 1. Run `mdd` from the terminal without passing a file path
-2. Press `Ctrl-p` inside mddog's viewer
+2. Press `Ctrl-p` in the viewer
 
 Type to filter with a fuzzy match on the path and the heading, then press `Enter` to open a file. Press `Ctrl-t` to hide or show the preview.
 
+<FileListPreview className="my-6 max-w-xl" />
+
 By design, the file list:
 
-* Only shows files with the extensions `.md` and `.markdown`, unless you set [`file_list.extensions`](/docs/config#file-list-extensions)
-* Excludes hidden files and the files your `.gitignore` and `.ignore` files leave out
-* Shows up to 10,000 files, newest first, or best match first while you type a filter
-* Shows a web image in the preview only if mddog downloaded it recently, when you opened that file. Otherwise the preview shows its alt text
+- Only shows files that end in `.md` or `.markdown`, unless you set [`file_list.extensions`](/docs/config#file-list-extensions)
+- Skips hidden files and the files your `.gitignore` and `.ignore` files leave out
+- Shows up to 10,000 files, newest first, or best match first while you type a filter
+- Shows a web image in the preview only if mddog already downloaded it when you opened that file. Otherwise the preview shows the image's alt text
 
 After you open a file from the list, `Backspace` goes back to the file before it, at the same place.
 
-To configure the layout, see [`[file_list.preview]`](/docs/config#file-list-preview).
+To configure where the preview goes and how much space it takes up, see [`[file_list.preview]`](/docs/config#file-list-preview).

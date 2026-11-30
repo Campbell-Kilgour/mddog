@@ -14,7 +14,7 @@ mddog has four built-in themes:
 | `github-light`, `github-dark` | How GitHub renders Markdown |
 | `obsidian-light`, `obsidian-dark` | How Obsidian renders Markdown |
 
-By default, mddog uses the GitHub pair and follows the [macOS appearance](https://support.apple.com/en-bh/guide/mac-help/mchl52e1c2d2/mac). On Linux, it follows the terminal's light or dark mode.
+By default, mddog uses the GitHub pair and follows the [macOS appearance](https://support.apple.com/guide/mac-help/mchl52e1c2d2/mac). On Linux, it follows the terminal's light or dark mode.
 
 To pick a theme, set [`theme`](/docs/config#theme) in your config:
 
@@ -22,22 +22,22 @@ To pick a theme, set [`theme`](/docs/config#theme) in your config:
 theme = "light:obsidian-light,dark:obsidian-dark"
 ```
 
-## Previewing themes
+## Switch themes
 
-Inside mddog, press `T` to list and select the available themes. This list includes both the built-in and your custom themes.
+In mddog, press `T` to open the theme list. It shows the built-in themes and your own theme files.
 
-To navigate this list, press:
+In the list:
 
-- `j` `k`, the arrows, or the pointer to move through the list
-- `Space` or a click on a theme to preview it on the page
-- `Enter` to save the highlighted theme as your default
-- `Esc` or `T` to go back to the theme you had
+- Press `j` `k` or the arrow keys, or move the mouse, to move through the list
+- Press `Space`, or click a theme, to preview it on the page
+- Press `Enter` to save the highlighted theme as your default
+- Press `Esc` or `T` to go back to the theme you had
 
-While the list is open, the page still works: scroll it, select text and follow links to see how the theme looks.
+While the list is open, the page still works: scroll it, select text, and follow links to see how the theme looks.
 
-## Creating a custom theme
+## Create a custom theme
 
-A theme is a CSS file of tokens that sets the page's colors and type, and mddog's terminal parts (file list, status bar, table of contents, help, loading skeleton) to match. Example:
+A theme is a CSS file of tokens. The tokens set the page's colors and type, and color mddog's terminal parts (file list, status bar, table of contents, key list, and loading skeleton) to match. For example:
 
 ```css
 :root {
@@ -49,7 +49,7 @@ A theme is a CSS file of tokens that sets the page's colors and type, and mddog'
 }
 ```
 
-While a theme file has the `.css` extension and uses CSS's `:root { ... }` syntax, it is not a stylesheet. It only accepts the specific tokens as described in the [Tokens](#tokens) section.
+A theme file uses the `.css` extension and CSS's `:root { ... }` syntax, but it isn't a stylesheet. It accepts only the tokens listed under [Tokens](#tokens).
 
 Save the file next to your config, for example as `~/.config/mddog/my-theme.css`, and point the config at it:
 
@@ -67,7 +67,7 @@ theme = "my-theme.css"
 
 ### Build on another theme
 
-Name a base with `--mddog-base`, and your theme starts from all of the base's tokens, so you only set the ones you want to change. The base is a built-in name or a `.css` path. A relative path starts from the theme file's folder.
+Name a base with `--mddog-base`, and your theme starts from all of the base's tokens, so you only set the ones you want to change. The base is a built-in name or a `.css` path. A relative path starts from the theme file's directory.
 
 For example, this gives `obsidian-dark` a navy background and keeps the rest of it:
 
@@ -87,10 +87,10 @@ The built-in themes in [`assets/themes/`](https://github.com/qu8n/mddog/tree/mai
 |---|---|
 | `--mddog-bg` | the page and file list background |
 | `--mddog-fg` | normal text |
-| `--mddog-fg-muted` | dim text: ages, titles, hint labels |
+| `--mddog-fg-muted` | dim text: file ages, titles, and key hints |
 | `--mddog-fg-bright` | names, keys, headings |
 | `--mddog-selection-bg` | the selected row in the list and the table of contents |
-| `--mddog-bar-bg` | the bottom status bar |
+| `--mddog-bar-bg` | the status bar |
 | `--mddog-border` | separators and the table of contents divider |
 | `--mddog-skeleton` | the loading skeleton bars |
 
@@ -108,10 +108,10 @@ The built-in themes in [`assets/themes/`](https://github.com/qu8n/mddog/tree/mai
 | `--mddog-alt-bg` | every other table row |
 | `--mddog-rule` | rules, heading lines, quote bars, and table borders (the `obsidian` layout draws quote bars in `--mddog-accent`) |
 | `--mddog-mark-bg` | `<mark>` text |
-| `--mddog-match-bg` | search matches |
-| `--mddog-match-current-bg` | the current search match |
-| `--mddog-match-fg` | text inside a search match |
-| `--mddog-match-current-fg` | text inside the current search match |
+| `--mddog-match-bg` | Find in page matches |
+| `--mddog-match-current-bg` | the current Find in page match |
+| `--mddog-match-fg` | text inside a Find in page match |
+| `--mddog-match-current-fg` | text inside the current Find in page match |
 | `--mddog-hint-bg`, `--mddog-hint-bg-end` | link hint labels (`f`), filled from the top color to the bottom one |
 | `--mddog-hint-border` | the border of link hint labels |
 | `--mddog-hint-fg` | the letters of link hint labels |
@@ -148,7 +148,7 @@ The built-in themes in [`assets/themes/`](https://github.com/qu8n/mddog/tree/mai
 
 A font list works like CSS's `font-family`: mddog takes the first installed font. `system-ui` is the macOS system font, and `ui-monospace` is SF Mono. On Linux, they are fontconfig's `sans-serif` and `monospace` fonts. Quote a name with spaces. When no name matches, body text uses the system font and code uses Menlo, or the fontconfig fonts on Linux.
 
-A heading weight works like CSS's `font-weight`. The system font draws every weight, so Obsidian's `700 680 660 640 620 600` steps down smoothly. A font with fixed cuts takes its nearest one: Menlo has only regular and bold, so its 600 is bold. Bold text and table headers stay at 600 whatever the headings use.
+A heading weight works like CSS's `font-weight`. The system font draws every weight, so Obsidian's `700 680 660 640 620 600` steps down smoothly. A font with only a few weights uses the nearest one: Menlo has only regular and bold, so its 600 is bold. Bold text and table headers stay at 600, whatever the headings use.
 
 ### Layout
 

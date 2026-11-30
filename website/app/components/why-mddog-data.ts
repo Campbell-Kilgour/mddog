@@ -1,6 +1,6 @@
 /** The "Why mddog?" comparison, shared by the table component and the Markdown export of the docs. */
 
-export const whyColumns = ['mddog', 'Text-based terminal viewers', 'Code editor preview'];
+export const whyColumns = ['mddog', 'Text-based terminal viewers', 'Editor previews'];
 
 // Each row holds one cell per column: true is yes, false is no, and a string is shown as is.
 export const whyRows: { label: string; cells: (boolean | string)[] }[] = [
@@ -9,7 +9,6 @@ export const whyRows: { label: string; cells: (boolean | string)[] }[] = [
   { label: 'Diagrams and math drawn as graphics', cells: [true, false, 'Some'] },
   { label: 'Images', cells: [true, 'Some', true] },
   { label: 'Live reload', cells: [true, 'Some', true] },
-  { label: 'Pane in Claude Code', cells: [true, false, false] },
 ];
 
 export const whyNote =
