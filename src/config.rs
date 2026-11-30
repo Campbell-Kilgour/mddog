@@ -17,6 +17,7 @@ pub struct Config {
     #[serde(deserialize_with = "callouts_or_default")]
     pub callouts: Callouts,
     pub max_width: MaxWidth,
+    #[serde(deserialize_with = "open_links_or_default")]
     pub open_links: OpenLinks,
     /// The terminal's click that opens a link, named in hints. None takes the terminal's default.
     pub link_click: Option<String>,
@@ -42,7 +43,7 @@ impl Default for Config {
             theme,
             copy_on_select: false,
             callouts: Callouts::Github,
-            open_links: OpenLinks::Command,
+            open_links: OpenLinks::Auto,
             link_click: None,
             max_width: MaxWidth(100),
             file_list: FileList::default(),
@@ -107,8 +108,10 @@ impl FileList {
 #[derive(Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum OpenLinks {
-    /// mddog runs `open_command`.
+    /// The terminal over SSH with no forwarded display and the default `open_command`, else the command.
     #[default]
+    Auto,
+    /// mddog runs `open_command`.
     Command,
     /// The terminal, from OSC 8 cells under each link.
     Terminal,
@@ -144,6 +147,10 @@ fn known_or<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(d:
             Ok(default)
         }
     }
+}
+
+fn open_links_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<OpenLinks, D::Error> {
+    known_or(d, "open_links", OpenLinks::default())
 }
 
 fn callouts_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Callouts, D::Error> {
@@ -765,12 +772,13 @@ mod tests {
 
     #[test]
     fn open_links() {
-        assert_eq!(parse("").unwrap().open_links, OpenLinks::Command);
+        assert_eq!(parse("").unwrap().open_links, OpenLinks::Auto);
+        assert_eq!(parse("open_links = \"command\"\n").unwrap().open_links, OpenLinks::Command);
         assert_eq!(parse("open_links = \"terminal\"\n").unwrap().open_links, OpenLinks::Terminal);
         assert_eq!(parse("link_click = \"Alt-click\"\n").unwrap().link_click.as_deref(), Some("Alt-click"));
         assert_eq!(parse("").unwrap().link_click, None);
-        let e = parse("open_links = \"browser\"\n").unwrap_err();
-        assert!(e.starts_with("line 1: open_links: "), "{e}");
+        let c = parse("open_links = \"browser\"\n").unwrap();
+        assert_eq!((c.open_links, &c.unknown_values[..]), (OpenLinks::Auto, &["open_links = \"browser\"".to_string()][..]));
     }
 
     #[test]

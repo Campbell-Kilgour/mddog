@@ -17,7 +17,7 @@ Copies go to the desktop clipboard and also to your terminal over OSC 52 so they
 
 You can click a link to follow it. Each link type behaves differently:
 
-- A web link opens in your browser, and a `mailto:` link in your mail app
+- A web link opens in your browser, and a `mailto:` link in your mail app. Over SSH, a click copies it, and your terminal's own link click, such as Cmd-click, opens it on your machine. The status row names that click when you point at a link. See [`open_links`](/docs/config#open_links)
 - A `#heading` link scrolls to that heading
 - A relative link to a `.md` or `.markdown` file (or another type in [`file_list.extensions`](/docs/config#file-list-extensions)) opens it in mddog, at the heading if the link names one
 - A link to a folder opens its `README.md` or `README.markdown`, as GitHub does

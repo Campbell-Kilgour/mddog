@@ -120,6 +120,10 @@ fn start_sized(exe: &std::path::Path, args: &[&str], dir: Option<&std::path::Pat
         .env_remove("ZELLIJ")
         .env("MDDOG_CACHE_DIR", test_cache())
         .env_remove("OSC7577_TOKEN")
+        // Over SSH, `open_links = "auto"` leaves links to the terminal, so a test run over SSH sees what a local one does.
+        .env_remove("SSH_CONNECTION")
+        .env_remove("SSH_CLIENT")
+        .env_remove("SSH_TTY")
         // iTerm2 sets it, and behind an unknown XTVERSION answer it names the terminal that opens links.
         .env_remove("LC_TERMINAL")
         .envs(env.iter().copied())
@@ -2312,6 +2316,30 @@ fn the_status_row_names_the_terminal_click_that_opens_a_link() {
     tty.write_all(b"q").unwrap();
     assert_eq!(exits_within(&mut child, LIMIT), Some(true));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn links_go_to_the_terminal_by_default_only_over_ssh() {
+    let run = |name: &str, env: &[(&str, &str)]| {
+        let dir = scratch(name);
+        std::fs::write(dir.join("a.md"), "[web](https://example.com)\n").unwrap();
+        let a = dir.join("a.md");
+        let mut env = env.to_vec();
+        env.push(("XDG_CONFIG_HOME", dir.to_str().unwrap()));
+        let Viewer { mut child, mut tty, out } = open(a.to_str().unwrap(), 80, &env);
+        wait_for(&out, 0, b"a=p,");
+        let end = quiet(&out);
+        tty.write_all(b"q").unwrap();
+        assert_eq!(exits_within(&mut child, LIMIT), Some(true));
+        let _ = std::fs::remove_dir_all(&dir);
+        find(&out.lock().unwrap()[..end], b";https://example.com\x1b\\").is_some()
+    };
+    let ssh = ("SSH_CONNECTION", "192.0.2.1 50000 192.0.2.2 22");
+    assert!(run("autossh", &[ssh, ("DISPLAY", ""), ("WAYLAND_DISPLAY", "")]), "no OSC 8 links over SSH");
+    assert!(!run("autolocal", &[]), "OSC 8 links outside SSH");
+    if cfg!(target_os = "linux") {
+        assert!(!run("autox11", &[ssh, ("DISPLAY", "localhost:10.0")]), "OSC 8 links with X forwarding");
+    }
 }
 
 /// OSC 8 link cells as a terminal keeps them.

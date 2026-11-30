@@ -92,9 +92,26 @@ fn on_path(name: &str, path: &std::ffi::OsStr) -> bool {
     std::env::split_paths(path).any(|d| std::fs::metadata(d.join(name)).is_ok_and(|m| m.is_file() && std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0))
 }
 
-/// Whether `open_links = "terminal"` leaves web and mail links to the terminal, through OSC 8.
+/// Whether web and mail links are left to the terminal, through OSC 8, by `open_links`.
 pub fn by_terminal() -> bool {
-    crate::config::get().open_links == crate::config::OpenLinks::Terminal
+    static TERMINAL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TERMINAL.get_or_init(|| {
+        let c = crate::config::get();
+        let display = ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()));
+        terminal_opens(c.open_links, c.open_command != crate::config::default_open_command(), over_ssh(), display && cfg!(target_os = "linux"))
+    })
+}
+
+/// Whether the terminal opens links. `"auto"` leaves them to it only over SSH, where the default opener would run
+/// on the remote machine: with no display forwarded to the user (X11 or Wayland on Linux; macOS's `open` always
+/// uses the remote Mac's own screen) and no `open_command` of the user's own.
+fn terminal_opens(mode: crate::config::OpenLinks, custom: bool, ssh: bool, forwarded: bool) -> bool {
+    use crate::config::OpenLinks;
+    match mode {
+        OpenLinks::Terminal => true,
+        OpenLinks::Command => false,
+        OpenLinks::Auto => ssh && !custom && !forwarded,
+    }
 }
 
 /// Whether mddog runs in an SSH session, so the machine in front of the user may not be this one.
@@ -199,6 +216,17 @@ fn run_for(argv: &[String], limit: std::time::Duration, capture: bool) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auto_leaves_links_to_the_terminal_only_over_ssh_with_nothing_forwarded() {
+        use crate::config::OpenLinks::{Auto, Command, Terminal};
+        assert!(terminal_opens(Auto, false, true, false));
+        assert!(!terminal_opens(Auto, false, false, false), "local");
+        assert!(!terminal_opens(Auto, true, true, false), "the user's own open_command");
+        assert!(!terminal_opens(Auto, false, true, true), "a forwarded display");
+        assert!(terminal_opens(Terminal, true, false, true));
+        assert!(!terminal_opens(Command, false, true, false));
+    }
 
     #[test]
     fn lc_terminal_names_the_terminal_only_behind_an_unknown_answer() {

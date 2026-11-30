@@ -22,8 +22,9 @@ callouts = "github"
 
 # Who opens web and mail links. "command" runs open_command. "terminal" marks each link as an OSC 8
 # hyperlink, which the terminal opens with its own link click, on the machine it runs on, and a click
-# in mddog then copies the link.
-open_links = "command"
+# in mddog then copies the link. "auto" picks "terminal" over SSH (SSH_CONNECTION, SSH_CLIENT or
+# SSH_TTY set), unless open_command is your own or, on Linux, DISPLAY or WAYLAND_DISPLAY is set.
+open_links = "auto"
 
 # The click that opens a link in your terminal, which mddog names on the status row when open_links is
 # "terminal". Unset, mddog picks the default of the terminals it knows: Cmd-click in iTerm2 and Rex,

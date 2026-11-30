@@ -15,7 +15,7 @@ This is a config with every key at its default value:
 theme = "light:github-light,dark:github-dark"
 copy_on_select = false
 callouts = "github"
-open_links = "command"
+open_links = "auto"
 # link_click = "Cmd-click" # unset: your terminal's own click
 open_command = ["open"] # ["xdg-open"] on Linux
 max_width = 100
@@ -95,7 +95,7 @@ The default, `["open"]` on macOS or `["xdg-open"]` on Linux, opens the link on t
 open_command = ["sh", "-c", "printf '%s\\n' \"$0\" | ssh my-laptop 'read -r u && open \"$u\"'", "{url}"]
 ```
 
-That needs SSH from the remote machine back to yours. Without that, set [`open_links`](#open_links) to `"terminal"`.
+That needs SSH from the remote machine back to yours. Without that, leave [`open_links`](#open_links) at `"auto"`, which lets your terminal open links over SSH.
 
 If the command fails within 30 seconds, the status row shows the last line of its error output. If the command isn't installed, mddog copies the link instead. If your command runs an app on this machine and waits for it, add `2>/dev/null` to it, so the app's log doesn't collect in mddog's temp file.
 
@@ -103,7 +103,9 @@ The link comes from the file you're reading, so treat it as untrusted. Never pas
 
 ## `open_links`
 
-This value picks who opens web and mail links. The default is `"command"`, which runs [`open_command`](#open_command).
+This value picks who opens web and mail links: `"command"` runs [`open_command`](#open_command), and `"terminal"` leaves them to your terminal.
+
+The default, `"auto"`, picks `"terminal"` when mddog runs over SSH, where `open` or `xdg-open` would open the link on the remote machine, or fail there. It keeps `"command"` when you run mddog on your own machine, when you set your own `open_command`, and on a Linux machine with a forwarded display (`DISPLAY` or `WAYLAND_DISPLAY` set, as with `ssh -X`), where `xdg-open` reaches your screen. mddog tells SSH from the `SSH_CONNECTION`, `SSH_CLIENT` and `SSH_TTY` variables, so a remote desktop session without SSH keeps `"command"`.
 
 With `"terminal"`, mddog marks each link as an [OSC 8](https://ghostty.org/docs/vt/osc/8) hyperlink, which the terminal opens with its own link click, on the machine in front of you, however mddog's machine is reached. A click or link label in mddog copies the link. While the page scrolls, the links leave, and they come back once it stops, so scrolling stays as fast as without them. iTerm2 draws a dashed line under each link of this kind, so there mddog marks only the link under the pointer, and colors its dashes like the page.
 
