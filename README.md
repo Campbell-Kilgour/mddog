@@ -11,16 +11,14 @@
 </p>
 
 <p align="center">
-  Real Markdown, right in your terminal
+  Read Markdown in your terminal like it's on GitHub or Obsidian.
 </p>
 
 <p align="center">
-  <a href="https://github.com/user-attachments/assets/bf496fc9-b348-47e7-bbad-5c2874194c61"><img src="assets/demo.webp" width="100%" alt="mddog rendering Markdown in the terminal"/></a>
+  <img src="assets/before-after.webp" width="100%" alt="plan.md printed raw with cat, then rendered by mddog with a note, a diagram, a table, a diff, math, and a checklist"/>
 </p>
 
 ## Why mddog?
-
-Other terminal viewers render Markdown with only characters. Code editors render the real page but live outside the terminal. mddog renders the real page in your terminal, using a single binary without browser nor Electron.
 
 |                                       | mddog | Text-based terminal viewers | Code editor preview |
 |---------------------------------------|:-----:|:---------------------------:|:-------------------:|
@@ -33,36 +31,23 @@ Other terminal viewers render Markdown with only characters. Code editors render
 
 <sub><em>Compared in November 2026 to terminal viewers like glow, leaf, mdcat, Frogmouth, and rich-cli, and to the built-in Markdown previews in VS Code, Cursor, Zed, and JetBrains IDEs.</em></sub>
 
-## Requirements
+## Features
 
-- macOS or Linux
-- A terminal that supports the [kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/): Ghostty, iTerm2, kitty, Konsole, WezTerm, or Rex
+- **Renders GitHub Flavored Markdown:** real fonts, tables, Mermaid diagrams, math, and images
+- **TUI with GUI-like features:** table of contents, find in page, file picker, and live reload
+- **Mouse support:** click links and buttons, select text, and scroll with the mouse wheel
+- **Keyboard-first:** Vim-style key bindings to navigate and find text, plus Vimium-style link labels
+- **Configurable themes:** use built-in GitHub and Obsidian themes or write your own
 
-See [Compatibility](https://mddog.pages.dev/docs/compatibility) for what works, what doesn't, and available workarounds.
-
-## Install
-
-```sh
-curl -fsSL https://mddog.pages.dev/install.sh | sh
-```
-
-Run the same command again to update.
-
-On macOS, you can use Homebrew instead: `brew install qu8n/tap/mddog` (update with `brew upgrade mddog`).
-
-For Nix, building from source, updating, and uninstalling, see [Install](https://mddog.pages.dev/docs#install) in the docs.
-
-## Usage
-
-```sh
-mdd             # list Markdown files in the current directory to pick from
-mdd README.md   # view a file
-```
+See the [docs](https://mddog.pages.dev/docs) for more.
 
 ## Docs
 
-Read the full docs at [mddog.pages.dev/docs](https://mddog.pages.dev/docs) for the full feature list, optional Claude Code plugin, configuration, themes, and more.
+- [Installation](https://mddog.pages.dev/docs#requirements)
+- [Feature details](https://mddog.pages.dev/docs/markdown)
+- [Claude Code plugin](https://mddog.pages.dev/docs/claude-code)
+- [Configuration](https://mddog.pages.dev/docs/config)
 
 ## Credits
 
-The logo was made by Helen Nguyen ([@daymelon](https://instagram.com/daymelon)), commissioned for mddog and not covered by the MIT license.
+Logo by [@daymelon](https://instagram.com/daymelon), commissioned for mddog and not covered by MIT.
