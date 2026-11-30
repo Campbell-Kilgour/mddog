@@ -2243,10 +2243,10 @@ fn a_wide_table_scrolled_sideways_writes_no_links_until_it_rests() {
     std::fs::write(dir.join("mddog/config.toml"), "open_links = \"terminal\"\n").unwrap();
     let cols = 16;
     let row = |f: &dyn Fn(usize) -> String| format!("|{}|\n", (0..cols).map(f).collect::<Vec<_>>().join("|"));
-    let table = row(&|i| format!(" head {i} ")) + &row(&|_| " --- ".into()) + &row(&|i| format!(" [link {i}](https://wide.example/{i}) "));
+    let table = row(&|i| format!(" a heading wide enough to scroll {i} ")) + &row(&|_| " --- ".into()) + &row(&|i| format!(" [link {i}](https://wide.example/{i}) "));
     let a = dir.join("a.md");
     std::fs::write(&a, table).unwrap();
-    let Viewer { mut child, mut tty, out } = open(a.to_str().unwrap(), 80, &[("XDG_CONFIG_HOME", dir.to_str().unwrap())]);
+    let Viewer { mut child, mut tty, out } = open(a.to_str().unwrap(), 80, &[("XDG_CONFIG_HOME", dir.to_str().unwrap()), ("MDDOG_SCALE", "1")]);
     wait_for(&out, 0, b";https://wide.example/0\x1b\\");
     let from = quiet(&out);
     tty.write_all(b"llll").unwrap();
