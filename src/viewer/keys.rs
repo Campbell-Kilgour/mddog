@@ -49,12 +49,12 @@ pub const SECTIONS: &[Section] = &[
         ],
     },
     Section {
-        name: "Search",
+        name: "Find in page",
         rows: &[
-            row(&["/", "Ctrl-f"], "Search the page"),
+            row(&["/", "Ctrl-f"], "Find text on the page"),
             row(&["n", "Enter"], "Next match"),
             row(&["N"], "Previous match"),
-            row(&["Esc"], "Clear the search or close the contents"),
+            row(&["Esc"], "Clear the matches or close the contents"),
             row(&["Ctrl-u"], "In the prompt, clear it"),
             row(&["Ctrl-w"], "In the prompt, delete a word"),
         ],
@@ -76,7 +76,7 @@ pub const SECTIONS: &[Section] = &[
     Section {
         name: "Other",
         rows: &[
-            row(&["Ctrl-p"], "Fuzzy file picker for Markdowns in the current repo or folder"),
+            row(&["Ctrl-p"], "Fuzzy file picker for Markdowns in the current repo or directory"),
             row(&["e"], "Edit in $EDITOR (vi if unset) and reload"),
             row(&["c"], "Copy the entire Markdown source"),
             row(&["f"], "Activate this then type a label to 'click' on a link or button on the page without using your mouse"),

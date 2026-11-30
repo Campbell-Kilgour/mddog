@@ -1958,7 +1958,7 @@ fn configured_extensions_set_did_you_mean_and_the_folder_hint() {
     };
     assert!(run("notes.qm", Some(&cfg)).contains(&format!("Did you mean {}?", dir.join("notes.qmd").display())), "{}", run("notes.qm", Some(&cfg)));
     assert!(!run("notes.qm", None).contains("Did you mean"), "{}", run("notes.qm", None));
-    assert!(run("empty", Some(&cfg)).contains("is a folder, not a file. Give a .md or .qmd file"), "{}", run("empty", Some(&cfg)));
+    assert!(run("empty", Some(&cfg)).contains("is a directory, not a file. Give a .md or .qmd file"), "{}", run("empty", Some(&cfg)));
     assert!(run("empty", None).contains("Give a .md or .markdown file"), "{}", run("empty", None));
     let _ = std::fs::remove_dir_all(&dir);
 }

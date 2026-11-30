@@ -427,7 +427,7 @@ impl App {
         if self.matches.is_empty() {
             return vec![Action::Status];
         }
-        let mut a = if below.is_none() { vec![Action::Notice("Search wrapped to the top".into())] } else { vec![] };
+        let mut a = if below.is_none() { vec![Action::Notice("Wrapped to the top".into())] } else { vec![] };
         a.extend(self.jump_current());
         a
     }
@@ -460,7 +460,7 @@ impl App {
             return vec![Action::Status];
         }
         if self.last_query.is_empty() {
-            return vec![Action::Notice("No search yet. Press / to search".into())];
+            return vec![Action::Notice("No query yet. Press / to find".into())];
         }
         self.query = self.last_query.clone();
         vec![Action::Search(self.query.clone())]
@@ -476,7 +476,7 @@ impl App {
         let next = if self.visible_row(cur) { self.current + 1 } else { self.matches.iter().position(|&r| r >= self.scroll).unwrap_or(n) };
         let mut a = vec![];
         if next >= n {
-            a.push(Action::Notice("Search wrapped to the top".into()));
+            a.push(Action::Notice("Wrapped to the top".into()));
         }
         self.current = next % n;
         a.extend(self.jump_current());
@@ -493,7 +493,7 @@ impl App {
         let prev = if self.visible_row(cur) { self.current.checked_sub(1) } else { self.matches.iter().rposition(|&r| r < self.scroll) };
         let mut a = vec![];
         if prev.is_none() {
-            a.push(Action::Notice("Search wrapped to the bottom".into()));
+            a.push(Action::Notice("Wrapped to the bottom".into()));
         }
         self.current = prev.unwrap_or(n - 1);
         a.extend(self.jump_current());
@@ -983,7 +983,7 @@ impl App {
             return vec![QUIT, ("Esc", "back to the page", Key::Esc)];
         }
         if self.prompt.is_some() {
-            return vec![("Enter", "search", Key::Enter), ("Esc", "cancel", Key::Esc)];
+            return vec![("Enter", "find", Key::Enter), ("Esc", "cancel", Key::Esc)];
         }
         if self.help {
             return vec![QUIT, ("?", "back to the page", Key::Char('?')), ("j/k", "scroll", Key::Char(' '))];
@@ -992,7 +992,7 @@ impl App {
             return vec![("Space", "preview", Key::Char(' ')), ("Enter", "save", Key::Enter), ("Esc", "cancel", Key::Esc)];
         }
         if !self.query.is_empty() && self.matches.is_empty() {
-            return vec![QUIT, ("/", "search again", Key::Char('/')), ("Esc", "clear", Key::Esc)];
+            return vec![QUIT, ("/", "find again", Key::Char('/')), ("Esc", "clear", Key::Esc)];
         }
         if self.search_active() {
             return vec![QUIT, ("n/N", "next/prev", Key::Char('n')), ("Esc", "clear", Key::Esc), HELP];
@@ -1472,7 +1472,7 @@ mod tests {
         a.handle(Key::Char('N'));
         assert_eq!(a.current, 2);
         assert!(a.handle(Key::Char('n')).iter().all(|x| !matches!(x, Action::Notice(_))));
-        assert!(a.handle(Key::Char('n')).contains(&Action::Notice("Search wrapped to the top".into())));
+        assert!(a.handle(Key::Char('n')).contains(&Action::Notice("Wrapped to the top".into())));
     }
 
     #[test]
@@ -1491,7 +1491,7 @@ mod tests {
     #[test]
     fn s10_n_after_esc_brings_search_back() {
         let mut a = app(100, 20);
-        assert_eq!(a.handle(Key::Char('n')), vec![Action::Notice("No search yet. Press / to search".into())]);
+        assert_eq!(a.handle(Key::Char('n')), vec![Action::Notice("No query yet. Press / to find".into())]);
         keys(&mut a, &[Key::Char('/'), Key::Char('x'), Key::Enter]);
         a.set_matches(vec![30]);
         a.handle(Key::Esc);

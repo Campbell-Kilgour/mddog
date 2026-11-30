@@ -8,15 +8,15 @@ use mddog::*;
 use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: mdd [file.md|folder]
+const USAGE: &str = "usage: mdd [file.md|dir]
        command | mdd";
 
 const HELP: &str = "View Markdown in your terminal the way a browser renders it.
 
 Usage
-  mdd                       list Markdown files from current repo or folder to view
+  mdd                       list Markdown files from current repo or directory to view
   mdd file.md               view a Markdown file
-  mdd folder                list Markdown files in a folder to view
+  mdd dir                   list Markdown files in a directory to view
   command | mdd             view the output of a command as Markdown
 
 Options
@@ -151,8 +151,8 @@ fn check_file(path: &Path) -> Result<(), String> {
     };
     if meta.is_dir() {
         return Err(match viewer::picker::readmes(path).into_iter().next() {
-            Some(r) => format!("{shown} is a folder. Did you mean {}?", term::printable(&r.display().to_string())),
-            None => format!("{shown} is a folder, not a file. Give a {} file", config::get().file_list.names()),
+            Some(r) => format!("{shown} is a directory. Did you mean {}?", term::printable(&r.display().to_string())),
+            None => format!("{shown} is a directory, not a file. Give a {} file", config::get().file_list.names()),
         });
     }
     let mut head = Vec::new();
