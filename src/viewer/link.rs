@@ -97,6 +97,46 @@ pub fn by_terminal() -> bool {
     crate::config::get().open_links == crate::config::OpenLinks::Terminal
 }
 
+/// Whether mddog runs in an SSH session, so the machine in front of the user may not be this one.
+pub fn over_ssh() -> bool {
+    ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()))
+}
+
+/// The click that opens an OSC 8 link in the terminal that answered XTVERSION with `version`, by its default
+/// settings while mddog reads the mouse. `mac` is whether the user's machine is a Mac, or None when it can't be told.
+pub fn default_click(version: &str, mac: Option<bool>) -> Option<&'static str> {
+    let name = version.split([' ', '(']).next().unwrap_or("").to_ascii_lowercase();
+    match name.as_str() {
+        "iterm2" | "rex" => Some("Cmd-click"),
+        "kitty" | "wezterm" => Some("Shift-click"),
+        "ghostty" => Some(match mac {
+            Some(true) => "Shift-Cmd-click",
+            Some(false) => "Shift-Ctrl-click",
+            None => "Shift-Cmd/Ctrl-click",
+        }),
+        _ => None,
+    }
+}
+
+/// The terminal's name for picking its link click: `version` from XTVERSION when it names a terminal this file
+/// knows, else `LC_TERMINAL`, which iTerm2 sets and which passes through herdr (XTVERSION `libghostty`) and SSH.
+pub fn terminal_name(version: &str, lc_terminal: Option<&str>) -> String {
+    match lc_terminal {
+        Some(lc) if default_click(version, None).is_none() && !lc.is_empty() => lc.to_string(),
+        _ => version.to_string(),
+    }
+}
+
+/// The click to name in hints for opening a link with `open_links = "terminal"`: `link_click` from the config,
+/// else the terminal's default. None when neither is known, or `link_click` is empty.
+pub fn open_click(version: &str) -> Option<String> {
+    if let Some(c) = &crate::config::get().link_click {
+        return (!c.is_empty()).then(|| c.clone());
+    }
+    let mac = (!over_ssh()).then_some(cfg!(target_os = "macos"));
+    default_click(version, mac).map(str::to_string)
+}
+
 pub fn open(url: String, failed: impl FnOnce(String) + Send + 'static) -> Result<(), String> {
     let cmd = &crate::config::get().open_command;
     let capture = *cmd != crate::config::default_open_command();
@@ -159,6 +199,28 @@ fn run_for(argv: &[String], limit: std::time::Duration, capture: bool) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lc_terminal_names_the_terminal_only_behind_an_unknown_answer() {
+        assert_eq!(terminal_name("libghostty", Some("iTerm2")), "iTerm2");
+        assert_eq!(terminal_name("", Some("iTerm2")), "iTerm2");
+        assert_eq!(terminal_name("kitty(0.40.0)", Some("iTerm2")), "kitty(0.40.0)");
+        assert_eq!(terminal_name("libghostty", None), "libghostty");
+        assert_eq!(terminal_name("libghostty", Some("")), "libghostty");
+    }
+
+    #[test]
+    fn each_terminal_names_its_own_link_click() {
+        assert_eq!(default_click("iTerm2 3.7.9", None), Some("Cmd-click"));
+        assert_eq!(default_click("rex 0.1.0-preview.35", Some(false)), Some("Cmd-click"));
+        assert_eq!(default_click("kitty(0.40.0)", None), Some("Shift-click"));
+        assert_eq!(default_click("WezTerm 20240203-110809-5046fc22", Some(true)), Some("Shift-click"));
+        assert_eq!(default_click("ghostty 1.2.0", Some(true)), Some("Shift-Cmd-click"));
+        assert_eq!(default_click("ghostty 1.2.0", Some(false)), Some("Shift-Ctrl-click"));
+        assert_eq!(default_click("ghostty 1.2.0", None), Some("Shift-Cmd/Ctrl-click"));
+        assert_eq!(default_click("libghostty", None), None);
+        assert_eq!(default_click("", Some(true)), None);
+    }
 
     #[test]
     fn a_failed_open_says_why() {

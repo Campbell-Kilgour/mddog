@@ -120,6 +120,8 @@ fn start_sized(exe: &std::path::Path, args: &[&str], dir: Option<&std::path::Pat
         .env_remove("ZELLIJ")
         .env("MDDOG_CACHE_DIR", test_cache())
         .env_remove("OSC7577_TOKEN")
+        // iTerm2 sets it, and behind an unknown XTVERSION answer it names the terminal that opens links.
+        .env_remove("LC_TERMINAL")
         .envs(env.iter().copied())
         .stdin(Stdio::from(slave.try_clone().unwrap()))
         .stdout(Stdio::from(slave.try_clone().unwrap()))
@@ -2200,6 +2202,113 @@ fn a_link_with_no_opener_installed_is_copied_instead() {
     tty.write_all(b"fs").unwrap();
     let copied = wait_for(&out, shown, b"\x1b]52;c;aHR0cHM6Ly9leGFtcGxlLmNvbQ==");
     wait_for(&out, copied, b"Copied https://example.com: mddog-no-such-opener is not installed");
+    tty.write_all(b"q").unwrap();
+    assert_eq!(exits_within(&mut child, LIMIT), Some(true));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_frame_that_moves_the_page_writes_no_links_until_it_rests() {
+    let dir = scratch("osc8rest");
+    std::fs::write(dir.join("mddog/config.toml"), "open_links = \"terminal\"\n").unwrap();
+    let page = (1..80).fold(String::new(), |s, i| s + &format!("Line {i} [link {i}](https://rest.example/{i})\n\n"));
+    let a = dir.join("a.md");
+    std::fs::write(&a, page).unwrap();
+    let Viewer { mut child, mut tty, out } = open(a.to_str().unwrap(), 80, &[("XDG_CONFIG_HOME", dir.to_str().unwrap())]);
+    wait_for(&out, 0, b";https://rest.example/1\x1b\\");
+    let from = quiet(&out);
+    tty.write_all(b"jjjjjjjj").unwrap();
+    let end = quiet(&out);
+    tty.write_all(b"q").unwrap();
+    assert_eq!(exits_within(&mut child, LIMIT), Some(true));
+    let _ = std::fs::remove_dir_all(&dir);
+    let all = out.lock().unwrap()[from..end].to_vec();
+    let text = String::from_utf8_lossy(&all);
+    let frames: Vec<&str> = text.split("\x1b[?2026h").filter(|f| !f.is_empty()).collect();
+    let moved: Vec<&str> = frames.iter().copied().filter(|f| f.contains("a=p,")).collect();
+    assert!(!moved.is_empty(), "no frame placed the moved tiles");
+    assert!(moved.iter().all(|f| !f.contains("\x1b]8;id=")), "a frame that moved the page wrote links");
+    let last = frames.last().unwrap();
+    assert!(last.contains("\x1b]8;id=") && !last.contains("a=p,"), "the links didn't come back on their own once the page rested: {last:?}");
+    assert!(last.starts_with("\x1b7") && last.ends_with("\x1b8\x1b[?2026l"), "the links moved the cursor, which a search prompt shows: {last:?}");
+}
+
+#[test]
+fn a_wide_table_scrolled_sideways_writes_no_links_until_it_rests() {
+    let dir = scratch("osc8wide");
+    std::fs::write(dir.join("mddog/config.toml"), "open_links = \"terminal\"\n").unwrap();
+    let cols = 16;
+    let row = |f: &dyn Fn(usize) -> String| format!("|{}|\n", (0..cols).map(f).collect::<Vec<_>>().join("|"));
+    let table = row(&|i| format!(" head {i} ")) + &row(&|_| " --- ".into()) + &row(&|i| format!(" [link {i}](https://wide.example/{i}) "));
+    let a = dir.join("a.md");
+    std::fs::write(&a, table).unwrap();
+    let Viewer { mut child, mut tty, out } = open(a.to_str().unwrap(), 80, &[("XDG_CONFIG_HOME", dir.to_str().unwrap())]);
+    wait_for(&out, 0, b";https://wide.example/0\x1b\\");
+    let from = quiet(&out);
+    tty.write_all(b"llll").unwrap();
+    let end = quiet(&out);
+    tty.write_all(b"q").unwrap();
+    assert_eq!(exits_within(&mut child, LIMIT), Some(true));
+    let _ = std::fs::remove_dir_all(&dir);
+    let text = String::from_utf8_lossy(&out.lock().unwrap()[from..end]).into_owned();
+    let frames: Vec<&str> = text.split("\x1b[?2026h").filter(|f| !f.is_empty()).collect();
+    let (last, moved) = frames.split_last().unwrap();
+    assert!(!moved.is_empty(), "no frame slid the table");
+    assert!(moved.iter().all(|f| !f.contains("\x1b]8;id=")), "a frame that slid the table wrote links");
+    assert!(last.contains("\x1b]8;id="), "the links didn't come back once the table rested: {last:?}");
+}
+
+#[test]
+fn iterm2_gets_only_the_link_under_the_pointer() {
+    only_the_hovered_link("osc8iterm2", "iTerm2 3.7.9", &[("TERM_PROGRAM", "iTerm.app")]);
+    only_the_hovered_link("osc8herdriterm2", "libghostty", &[("LC_TERMINAL", "iTerm2")]);
+}
+
+fn only_the_hovered_link(name: &str, version: &str, extra: &[(&str, &str)]) {
+    let dir = scratch(name);
+    std::fs::write(dir.join("mddog/config.toml"), "open_links = \"terminal\"\n").unwrap();
+    let long = ["word"; 400].join(" ");
+    let a = dir.join("a.md");
+    std::fs::write(&a, format!("[{long}](https://one.example)\n\n[second](https://two.example)\n")).unwrap();
+    let reply = String::from_utf8(probe_reply((18, 38))).unwrap().replace("libghostty", version).into_bytes();
+    let mut env = vec![("XDG_CONFIG_HOME", dir.to_str().unwrap())];
+    env.extend_from_slice(extra);
+    let Viewer { mut child, mut tty, out } = start_replying(env!("CARGO_BIN_EXE_mdd").as_ref(), &[a.to_str().unwrap()], None, 80, (18, 38), reply, &env, false);
+    wait_for(&out, 0, b"a=p,");
+    let shown = quiet(&out);
+    tty.write_all(b"\x1b[<35;40;8M").unwrap();
+    let linked = wait_for(&out, shown, b";https://one.example\x1b\\ ");
+    tty.write_all(b"\x1b[<35;40;40M").unwrap();
+    let end = quiet(&out);
+    tty.write_all(b"q").unwrap();
+    assert_eq!(exits_within(&mut child, LIMIT), Some(true));
+    let _ = std::fs::remove_dir_all(&dir);
+    let all = out.lock().unwrap()[..end].to_vec();
+    let mut screen = LinkScreen::default();
+    screen.feed(&all[..shown]);
+    assert!(screen.urls().is_empty(), "links before the pointer came: {:?}", screen.urls());
+    assert!(String::from_utf8_lossy(&all[shown..linked]).contains("\x1b[58:2::"), "iTerm2's link dashes aren't in the page's color");
+    screen.feed(&all[shown..linked + 1]);
+    assert!(!String::from_utf8_lossy(&all).contains("two.example"), "a link away from the pointer was written");
+    screen.feed(&all[linked + 1..]);
+    assert!(screen.urls().is_empty(), "the link stayed after the pointer left it: {:?}", screen.urls());
+}
+
+#[test]
+fn the_status_row_names_the_terminal_click_that_opens_a_link() {
+    let dir = scratch("osc8click");
+    std::fs::write(dir.join("mddog/config.toml"), "open_links = \"terminal\"\n").unwrap();
+    let long = ["word"; 400].join(" ");
+    let a = dir.join("a.md");
+    std::fs::write(&a, format!("[{long}](https://example.com)\n")).unwrap();
+    let reply = String::from_utf8(probe_reply((18, 38))).unwrap().replace("libghostty", "kitty(0.40.0)").into_bytes();
+    let env = [("XDG_CONFIG_HOME", dir.to_str().unwrap()), ("TERM_PROGRAM", "")];
+    let Viewer { mut child, mut tty, out } = start_replying(env!("CARGO_BIN_EXE_mdd").as_ref(), &[a.to_str().unwrap()], None, 80, (18, 38), reply, &env, false);
+    let shown = wait_for(&out, 0, b"a=p,");
+    tty.write_all(b"\x1b[<35;40;8M").unwrap();
+    let hovered = wait_for(&out, shown, b" Shift-click opens https://example.com ");
+    tty.write_all(b"\x1b[<0;40;8M\x1b[<0;40;8m").unwrap();
+    wait_for(&out, hovered, b" Copied https://example.com. Shift-click opens it ");
     tty.write_all(b"q").unwrap();
     assert_eq!(exits_within(&mut child, LIMIT), Some(true));
     let _ = std::fs::remove_dir_all(&dir);

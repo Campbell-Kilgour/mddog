@@ -16,6 +16,7 @@ theme = "light:github-light,dark:github-dark"
 copy_on_select = false
 callouts = "github"
 open_links = "command"
+# link_click = "Cmd-click" # unset: your terminal's own click
 open_command = ["open"] # ["xdg-open"] on Linux
 max_width = 100
 
@@ -104,13 +105,35 @@ The link comes from the file you're reading, so treat it as untrusted. Never pas
 
 This value picks who opens web and mail links. The default is `"command"`, which runs [`open_command`](#open_command).
 
-With `"terminal"`, mddog marks each link as an [OSC 8](https://ghostty.org/docs/vt/osc/8) hyperlink, which the terminal opens with its own link click, on the machine in front of you, however mddog's machine is reached. A click or link label in mddog copies the link.
+With `"terminal"`, mddog marks each link as an [OSC 8](https://ghostty.org/docs/vt/osc/8) hyperlink, which the terminal opens with its own link click, on the machine in front of you, however mddog's machine is reached. A click or link label in mddog copies the link. While the page scrolls, the links leave, and they come back once it stops, so scrolling stays as fast as without them. iTerm2 draws a dashed line under each link of this kind, so there mddog marks only the link under the pointer, and colors its dashes like the page.
 
 ```toml
 open_links = "terminal"
 ```
 
-Terminals open these links with a modifier click, such as Cmd-click. While mddog reads the mouse, some terminals need Shift added, such as Shift-Cmd-click, so check your terminal's docs for its hyperlink shortcut. A terminal that ties images to the text under them may show a blank box over each link.
+Terminals open these links with a modifier click, and the status row names it when you point at a link. See [`link_click`](#link_click). A terminal that ties images to the text under them may show a blank box over each link.
+
+## `link_click`
+
+The click that opens a link in your terminal, which the status row names when [`open_links`](#open_links) is `"terminal"`, as in `Shift-click opens https://example.com`.
+
+By default, mddog asks the terminal its name and picks that terminal's default click while an app reads the mouse:
+
+| Terminal | Click |
+|---|---|
+| iTerm2, Rex | Cmd-click |
+| kitty, WezTerm | Shift-click |
+| Ghostty | Shift-Cmd-click on macOS, Shift-Ctrl-click on Linux |
+
+Over SSH, mddog can't tell which system you sit at, so for Ghostty it says Shift-Cmd/Ctrl-click. In other terminals it names no click.
+
+If you changed your terminal's link binding, set it here:
+
+```toml
+link_click = "Alt-click"
+```
+
+Set `""` to name no click.
 
 ## `max_width`
 

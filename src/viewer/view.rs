@@ -33,6 +33,8 @@ const CLICK_AGAIN: Duration = Duration::from_millis(300);
 /// The time between a glide's frames.
 const GLIDE_FRAME: Duration = Duration::from_millis(8);
 const FOLD_IDLE: Duration = Duration::from_secs(1);
+/// How long the page stays still before its OSC 8 link cells come back, so scrolling doesn't rewrite every link each frame.
+const LINK_REST: Duration = Duration::from_millis(200);
 /// The X11 name for the arrow, sent with OSC 22 off text, links and buttons.
 const DEFAULT_POINTER: &str = "left_ptr";
 const SUPPORTED: &str = "Ghostty, iTerm2, Kitty, Konsole, WezTerm, or Rex";
@@ -123,6 +125,15 @@ fn link_cells(boxes: &[(Rect, u32, String)], g: &Grid, cols: u16, rows: u16) -> 
         }
     }
     out
+}
+
+/// Only the link whose cells hold `pointer` (column, row), on every row it spans. iTerm2 draws a dashed line
+/// under each OSC 8 link over the page's images, so there only the link about to be clicked carries one.
+fn pointed(cells: Vec<LinkCell>, pointer: Option<(u16, u16)>) -> Vec<LinkCell> {
+    let Some(id) = pointer.and_then(|(col, row)| cells.iter().find(|c| c.row == row && (c.col..c.col + c.n).contains(&col))).map(|c| c.id) else {
+        return vec![];
+    };
+    cells.into_iter().filter(|c| c.id == id).collect()
 }
 
 /// The cells from `a` to `b` (in cells) whose centers the span covers, or the one under its middle.
@@ -252,6 +263,8 @@ pub struct Viewer {
     unknown_keys_due: bool,
     /// The OSC 8 link cells on screen, with `open_links = "terminal"`.
     linked: Vec<LinkCell>,
+    /// When the page last moved, plus `LINK_REST`: until then, frames write no link cells.
+    links_due: Option<Instant>,
     /// Whether the page loaded. A missing page makes the next re-render or file event try again.
     loaded: bool,
     /// The loaded page's theme.
@@ -465,6 +478,7 @@ fn start(file: PathBuf, stdin: bool, list: Option<PathBuf>) -> i32 {
         img_cols: size.cols,
         unknown_keys_due: config::get().unknown_notice().is_some(),
         linked: Vec::new(),
+        links_due: None,
         loaded: false,
         theme: config::get().themes.light,
         shown,
@@ -579,7 +593,7 @@ impl Viewer {
             } else {
                 Duration::from_millis(400)
             };
-            for due in self.copy_until.iter().chain(&self.notice_until) {
+            for due in self.copy_until.iter().chain(&self.notice_until).chain(&self.links_due) {
                 timeout = timeout.min(due.saturating_duration_since(Instant::now()));
             }
             let mut events = Vec::new();
@@ -616,6 +630,10 @@ impl Viewer {
             }
             if need_show {
                 self.show();
+            }
+            if self.links_due.is_some_and(|due| Instant::now() >= due) {
+                self.links_due = None;
+                self.relink();
             }
             self.tick();
             // The page moved or changed under a still pointer, so what it hovers may have changed.
@@ -881,7 +899,7 @@ impl Viewer {
                 let bottom = top + height;
                 let dx = f64::from(cells) * f64::from(self.cell_w) / self.scale;
                 let rects = self.engine.code_scroll_view(top, bottom, dx);
-                let moved = self.redraw(&rects);
+                let moved = self.slide(&rects);
                 if !moved {
                     self.notify("Nothing on screen scrolls further sideways");
                 }
@@ -917,7 +935,7 @@ impl Viewer {
                 let (x, y) = self.grid().point(Spot { cell: (col, row), sub: None }, 0.5);
                 let dx = f64::from(cells) * f64::from(self.cell_w) / self.scale;
                 let rects = self.engine.code_scroll(x, y, dx);
-                self.redraw(&rects)
+                self.slide(&rects)
             }
             Action::Editor if self.stdin => {
                 self.notify("Can't edit standard input");
@@ -1133,7 +1151,7 @@ impl Viewer {
             Click::Drag if self.bar_held => {
                 let (x, y) = grid.point(spot, 0.5);
                 let rects = self.engine.code_drag(x, y);
-                self.redraw(&rects)
+                self.slide(&rects)
             }
             Click::Release if self.bar_held => {
                 let shown = self.mouse_event(Click::Drag, spot);
@@ -1203,6 +1221,22 @@ impl Viewer {
         self.tty.flush();
     }
 
+    /// The terminal that opens links: XTVERSION's answer, or `LC_TERMINAL` behind a multiplexer such as herdr.
+    fn link_terminal(&self) -> String {
+        link::terminal_name(&self.probe.version, std::env::var("LC_TERMINAL").ok().as_deref())
+    }
+
+    /// iTerm2 underlines every OSC 8 link over the page, so it gets only the hovered one, underlined in the page's
+    /// background color (it takes SGR 58), which hides the dashes over plain page.
+    fn links_on_hover(&self) -> bool {
+        self.link_terminal().starts_with("iTerm2")
+    }
+
+    /// The click that opens a link in the terminal, while `open_links = "terminal"` leaves links to it.
+    fn terminal_click(&self) -> Option<String> {
+        link::by_terminal().then(|| link::open_click(&self.link_terminal())).flatten()
+    }
+
     /// Copies the page's selection, if there is one.
     fn copy_selection(&mut self) {
         let text = self.engine.selection_text();
@@ -1224,9 +1258,16 @@ impl Viewer {
             return false;
         }
         self.hover_page = page;
+        if self.links_on_hover() {
+            self.relink();
+        }
         let (x, y) = if page { self.grid().point(spot, 0.5) } else { (-1.0, -1.0) };
         let (pointer, rects) = self.engine.hover(x, y);
         let url = if page { self.engine.link(x, y) } else { None };
+        let url = url.map(|u| match self.terminal_click() {
+            Some(click) if matches!(Link::of(&u), Some(Link::Open(_))) => format!("{click} opens {u}"),
+            _ => u,
+        });
         if self.app.set_link_url(url) {
             self.draw_chrome();
         }
@@ -1299,7 +1340,8 @@ impl Viewer {
         match link {
             Link::Open(url) if link::by_terminal() => {
                 self.copy_text(&url);
-                self.notify(&format!("Copied {url}"));
+                let hint = self.terminal_click().map_or_else(String::new, |c| format!(". {c} opens it"));
+                self.notify(&format!("Copied {url}{hint}"));
                 false
             }
             Link::Open(url) => {
@@ -1715,6 +1757,9 @@ impl Viewer {
             keep.clear();
         }
         let v = self.view();
+        if v.scroll_px != self.drawn {
+            self.hold_links();
+        }
         self.drawn = v.scroll_px;
         let vis = self.cache.visible(&v);
         let mut frees = String::new();
@@ -1831,9 +1876,10 @@ impl Viewer {
 
     /// Writes the OSC 8 cells under the links in view, with `open_links = "terminal"`, and takes back the last frame's.
     fn draw_links(&mut self, out: &mut String, page: bool) {
-        let next = if page && link::by_terminal() && !self.app.expanded {
+        let next = if page && link::by_terminal() && !self.app.expanded && self.links_due.is_none() {
             let (top, height) = self.view_css();
-            link_cells(&self.engine.link_boxes(top, height), &self.grid(), self.img_cols, self.viewport_rows() as u16)
+            let cells = link_cells(&self.engine.link_boxes(top, height), &self.grid(), self.img_cols, self.viewport_rows() as u16);
+            if self.links_on_hover() { pointed(cells, self.hover_at.filter(|_| self.hover_page).map(|(s, _)| s.cell)) } else { cells }
         } else {
             vec![]
         };
@@ -1842,10 +1888,48 @@ impl Viewer {
         }
         out.push_str(&self.theme.palette.reset());
         Self::unlink_all(out, &mut self.linked);
+        if self.links_on_hover() && !next.is_empty() {
+            out.push_str(&crate::theme::underline(self.theme.palette.bg));
+        }
         for c in &next {
             term::hyperlink(out, (c.row, c.col), c.n, c.id as usize, &c.url);
         }
         self.linked = next;
+    }
+
+    /// The page moves, so frames write no link cells until it has rested for `LINK_REST`.
+    fn hold_links(&mut self) {
+        if link::by_terminal() {
+            self.links_due = Some(Instant::now() + LINK_REST);
+        }
+    }
+
+    /// Redraws a wide block that scrolled sideways, holding back its moving links as a vertical scroll does.
+    fn slide(&mut self, rects: &[Rect]) -> bool {
+        if !rects.is_empty() {
+            self.hold_links();
+        }
+        self.redraw(rects)
+    }
+
+    /// Writes the link cells that frames left out while the page moved, once it rests.
+    fn relink(&mut self) {
+        if self.app.help || self.listing || self.loader.is_some() {
+            return;
+        }
+        let mut out = String::new();
+        self.draw_links(&mut out, true);
+        if out.is_empty() {
+            return;
+        }
+        out.insert_str(0, "\x1b7");
+        out.push_str("\x1b8");
+        if self.probe.sync {
+            out.insert_str(0, term::SYNC_BEGIN);
+            out.push_str(term::SYNC_END);
+        }
+        self.tty.write(out.as_bytes());
+        self.tty.flush();
     }
 
     fn unlink_all(out: &mut String, linked: &mut Vec<LinkCell>) {
@@ -2441,6 +2525,16 @@ mod tests {
         assert_eq!(link_cells(&boxes, &g, 10, 3), [cell(2, 7, 2, 1, "https://a.test"), cell(3, 5, 6, 2, "mailto:b@c.test"), cell(2, 13, 2, 5, "https://edge.test")]);
         let stacked = vec![([0.0, 28.0, 10.0, 10.0], 7, url("https://one.test")), ([0.0, 38.0, 10.0, 10.0], 8, url("https://two.test")), ([0.0, 49.0, 10.0, 2.0], 9, url("https://thin.test"))];
         assert_eq!(link_cells(&stacked, &g, 10, 5), [cell(2, 5, 2, 7, "https://one.test"), cell(3, 5, 2, 8, "https://two.test"), cell(4, 5, 2, 9, "https://thin.test")]);
+    }
+
+    #[test]
+    fn only_the_link_under_the_pointer_is_kept() {
+        let cell = |row, col, n, id| LinkCell { row, col, n, id, url: format!("https://{id}.test") };
+        let cells = vec![cell(2, 5, 6, 1), cell(3, 1, 4, 1), cell(2, 12, 3, 2)];
+        assert_eq!(pointed(cells.clone(), Some((10, 2))), [cell(2, 5, 6, 1), cell(3, 1, 4, 1)]);
+        assert_eq!(pointed(cells.clone(), Some((12, 2))), [cell(2, 12, 3, 2)]);
+        assert_eq!(pointed(cells.clone(), Some((11, 2))), []);
+        assert_eq!(pointed(cells, None), []);
     }
 
     #[test]

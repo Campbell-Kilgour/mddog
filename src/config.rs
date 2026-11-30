@@ -18,6 +18,8 @@ pub struct Config {
     pub callouts: Callouts,
     pub max_width: MaxWidth,
     pub open_links: OpenLinks,
+    /// The terminal's click that opens a link, named in hints. None takes the terminal's default.
+    pub link_click: Option<String>,
     #[serde(deserialize_with = "open_command")]
     pub open_command: Vec<String>,
     pub file_list: FileList,
@@ -41,6 +43,7 @@ impl Default for Config {
             copy_on_select: false,
             callouts: Callouts::Github,
             open_links: OpenLinks::Command,
+            link_click: None,
             max_width: MaxWidth(100),
             file_list: FileList::default(),
             open_command: default_open_command(),
@@ -764,6 +767,8 @@ mod tests {
     fn open_links() {
         assert_eq!(parse("").unwrap().open_links, OpenLinks::Command);
         assert_eq!(parse("open_links = \"terminal\"\n").unwrap().open_links, OpenLinks::Terminal);
+        assert_eq!(parse("link_click = \"Alt-click\"\n").unwrap().link_click.as_deref(), Some("Alt-click"));
+        assert_eq!(parse("").unwrap().link_click, None);
         let e = parse("open_links = \"browser\"\n").unwrap_err();
         assert!(e.starts_with("line 1: open_links: "), "{e}");
     }

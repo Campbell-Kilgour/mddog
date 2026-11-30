@@ -71,6 +71,12 @@ pub fn fg(c: Rgb) -> String {
     format!("\x1b[38;2;{r};{g};{b}m")
 }
 
+/// The underline color (SGR 58), in the colon form, which a terminal that doesn't know it skips whole.
+pub fn underline(c: Rgb) -> String {
+    let [r, g, b] = channels(c);
+    format!("\x1b[58:2::{r}:{g}:{b}m")
+}
+
 pub fn bg(c: Rgb) -> String {
     let [r, g, b] = channels(c);
     format!("\x1b[48;2;{r};{g};{b}m")

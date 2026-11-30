@@ -25,6 +25,12 @@ callouts = "github"
 # in mddog then copies the link.
 open_links = "command"
 
+# The click that opens a link in your terminal, which mddog names on the status row when open_links is
+# "terminal". Unset, mddog picks the default of the terminals it knows: Cmd-click in iTerm2 and Rex,
+# Shift-click in kitty and WezTerm, Shift-Cmd-click in Ghostty. Set it if you changed that binding,
+# or set "" to name no click.
+# link_click = "Cmd-click"
+
 # The command that opens web and mail links when open_links is "command", with the link added as its last argument,
 # or put where an argument says {url}. The default is ["open"] on macOS and ["xdg-open"] on Linux.
 # Change it when mddog runs on another machine than the one you sit at, so links open in front
