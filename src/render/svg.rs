@@ -78,7 +78,9 @@ pub fn svg_families(fonts: &[String]) -> String {
 
 pub fn svg_tree(data: &[u8]) -> Option<usvg::Tree> {
     let family = if cfg!(target_os = "macos") { "Helvetica" } else { system_font() };
-    let o = usvg::Options { fontdb: fontdb(), font_family: family.into(), ..usvg::Options::default() };
+    // An image inside an SVG draws only from a data URL.
+    let images = usvg::ImageHrefResolver { resolve_data: usvg::ImageHrefResolver::default_data_resolver(), resolve_string: Box::new(|_, _| None) };
+    let o = usvg::Options { fontdb: fontdb(), font_family: family.into(), image_href_resolver: images, ..usvg::Options::default() };
     usvg::Tree::from_data(data, &o).ok()
 }
 
@@ -142,6 +144,25 @@ mod tests {
         assert_eq!(super::fit(800.0, 600.0), (800.0, 600.0));
         assert_eq!(super::fit(20.0, 1e38).1, 16_384.0);
         assert!(super::too_big(16_384, 16_384));
+    }
+
+    fn image_svg(href: &str) -> Vec<u8> {
+        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><image href="{href}" width="4" height="4"/></svg>"#);
+        let t = super::svg_tree(svg.as_bytes()).unwrap();
+        super::render_svg(&t, 4, 4).unwrap().px
+    }
+
+    #[test]
+    fn an_svg_image_draws_only_from_a_data_url() {
+        let red = crate::term::kitty::png(4, 4, &[255, 0, 0, 255].repeat(16)).unwrap();
+        let path = std::env::temp_dir().join(format!("mddog-svg-image-{}.png", std::process::id()));
+        std::fs::write(&path, &red).unwrap();
+        let file = image_svg(&path.display().to_string());
+        let url = image_svg(&format!("file://{}", path.display()));
+        let _ = std::fs::remove_file(&path);
+        assert!(file.iter().chain(&url).all(|&b| b == 0), "a file path or file URL drew");
+        let data = image_svg(&format!("data:image/png;base64,{}", crate::term::kitty::base64(&red)));
+        assert_eq!(&data[..4], &[255, 0, 0, 255]);
     }
 
     #[test]

@@ -185,7 +185,7 @@ Each temp name holds the pid of the run that made it. A SIGKILL skips cleanup, a
 A Markdown file is untrusted input.
 
 - The engine doesn't run scripts. The raw HTML reader drops the contents of `<object>`, `<embed>`, and `<template>`. It shows `<script>`, `<style>`, `<iframe>`, and the other tags from GitHub's tag filter as plain text. Tags it knows, such as `<img>`, `<details>`, and `<kbd>`, change the page. A raw `<img>` follows the same image rules as a Markdown image. Tags it doesn't know don't change anything, and their text stays.
-- Local images load only from inside one root folder: the nearest folder above the file that has `.git`, else the home folder when the file is under it, else the file's own folder. `render::media::confined_media` compares canonical paths, so a symlink or `..` can't leave it.
+- Local images load only from inside one root folder: the nearest folder above the file that has `.git`, else the home folder when the file is under it, else the file's own folder. `render::media::confined_media` compares canonical paths, so a symlink or `..` can't leave it. An image inside an SVG draws only from a `data:` URL, so an SVG can't reach a file outside the root either.
 - Remote images never reach a private or reserved address. `remote::Checked` resolves each host, and each redirect, and refuses the host unless every address is public. The fetch then connects only to the addresses it checked, so a DNS answer that changes in between can't get through.
 - Text drawn in terminal cells has its control characters replaced, so a file can't inject escape sequences.
 - Text goes to the clipboard only on a copy action, or on a selection when `copy_on_select` is on.
