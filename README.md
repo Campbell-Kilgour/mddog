@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/logo.webp" width="160" alt="Logo"/><br/>
+  <a href="https://mddog.pages.dev"><img src="assets/logo.webp" width="160" alt="Logo"/></a><br/>
   mddog
 </h1>
 
@@ -15,7 +15,10 @@
 </p>
 
 <p align="center">
-  <img src="assets/before-after.webp" width="100%" alt="plan.md printed raw with cat, then rendered by mddog with a note, a diagram, a table, a diff, math, and a checklist"/>
+  <a href="https://mddog.pages.dev"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/before-after-dark.webp">
+    <img src="assets/before-after-light.webp" width="100%" alt="plan.md printed raw with cat, then rendered by mddog with a note, a diagram, a table, a diff, math, and a checklist"/>
+  </picture></a>
 </p>
 
 ## Why mddog?
