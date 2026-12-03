@@ -59,6 +59,9 @@ pub struct FileList {
     pub preview: ListPreview,
     #[serde(deserialize_with = "extensions")]
     pub extensions: Vec<String>,
+    /// Lists files that `.gitignore`, `.git/info/exclude` or the global git excludes leave out. Hidden files and
+    /// `.ignore` files still apply.
+    pub show_gitignored: bool,
 }
 
 impl Config {
@@ -82,7 +85,7 @@ impl Config {
 
 impl Default for FileList {
     fn default() -> FileList {
-        FileList { preview: ListPreview::default(), extensions: vec!["md".into(), "markdown".into()] }
+        FileList { preview: ListPreview::default(), extensions: vec!["md".into(), "markdown".into()], show_gitignored: false }
     }
 }
 
@@ -815,6 +818,8 @@ mod tests {
         let f = parse("[file_list]\nextensions = [\"MD\", \"markdown\", \"Qmd\"]\n").unwrap().file_list;
         assert_eq!(f.extensions, ["md", "markdown", "qmd"]);
         assert_eq!(f.preview, ListPreview::default());
+        assert!(!f.show_gitignored);
+        assert!(parse("[file_list]\nshow_gitignored = true\n").unwrap().file_list.show_gitignored);
         for yes in ["a.qmd", "a/b.QMD", "c.md", "d.Markdown"] {
             assert!(f.shows(Path::new(yes)), "{yes}");
         }
