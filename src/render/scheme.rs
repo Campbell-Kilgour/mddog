@@ -57,7 +57,6 @@ fn one_query(q: &str, dark: bool) -> Option<bool> {
     (seen && want_and).then_some(all != not)
 }
 
-/// Splits a query into words and parenthesized features.
 fn tokens(q: &str) -> Option<Vec<String>> {
     let mut out = vec![];
     let mut cur = String::new();

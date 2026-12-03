@@ -12,7 +12,6 @@ pub struct Overlay {
     /// Highlight rects (page coordinates): (x, y, w, h, current)
     pub marks: Vec<(f32, f32, f32, f32, bool)>,
     pub sel: Vec<(f32, f32, f32, f32)>,
-    /// Horizontal scroll offsets per hscroll region.
     pub hoff: Vec<f32>,
     /// Hovered button index and the one that shows "Copied!".
     pub hover_btn: Option<usize>,
@@ -286,7 +285,6 @@ pub fn render_into(fonts: &mut Fonts, cx: &Ctx, top: f32, h: usize, w: usize, it
     }
 }
 
-/// Draws a text item's glyphs, underline and strike in `color`, its left edge at `x`.
 fn draw_text(ctx: &mut Canvas, fonts: &mut Fonts, it: &Item, x: f64, color: Rgb) {
     let Kind::Text { s: t, f, under, strike, asc, .. } = &it.k else { return };
     ctx.fill_color(color, 1.0);
@@ -331,7 +329,6 @@ fn draw_button(ctx: &mut Canvas, cx: &Ctx, b: &Button, hover: bool, copied: bool
     ctx.restore();
 }
 
-/// A code block's copy button.
 fn draw_code_button(ctx: &mut Canvas, cx: &Ctx, b: &Button, hover: bool, copied: bool) {
     let s = cx.scale as f64;
     let (x, y, w, h) = (b.x as f64, b.y as f64, b.w as f64, b.h as f64);

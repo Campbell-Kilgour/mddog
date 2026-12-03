@@ -17,7 +17,6 @@ const BUILTIN: &[(&str, &str)] = &[
 /// A color as 0xRRGGBB.
 pub type Rgb = u32;
 
-/// The red, green and blue bytes of `c`.
 pub fn channels(c: Rgb) -> [u8; 3] {
     let [_, r, g, b] = c.to_be_bytes();
     [r, g, b]
@@ -96,7 +95,6 @@ pub fn rgb(s: &str) -> Option<Rgb> {
     Some(pack([v[0], v[1], v[2]]))
 }
 
-/// What a token holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     /// `#rgb` or `#rrggbb`.
@@ -114,10 +112,8 @@ enum Kind {
 /// Every token but `--mddog-base`, without the `--mddog-` prefix. GitHub's themes set them all, so any other theme can leave some out.
 #[rustfmt::skip]
 const TOKENS: &[(&str, Kind)] = &[
-    // The terminal chrome (Palette).
     ("bg", Kind::Color), ("fg", Kind::Color), ("fg-muted", Kind::Color), ("fg-bright", Kind::Color),
     ("selection-bg", Kind::Color), ("bar-bg", Kind::Color), ("border", Kind::Color), ("skeleton", Kind::Color),
-    // The page.
     ("text", Kind::Color), ("text-muted", Kind::Color), ("heading", Kind::Color), ("link", Kind::Color), ("accent", Kind::Color),
     ("code-bg", Kind::Color), ("pre-bg", Kind::Color), ("alt-bg", Kind::Color), ("rule", Kind::Color), ("mark-bg", Kind::Color),
     ("match-bg", Kind::Color), ("match-current-bg", Kind::Color), ("match-fg", Kind::Color), ("match-current-fg", Kind::Color),
@@ -125,10 +121,8 @@ const TOKENS: &[(&str, Kind)] = &[
     ("alert-note", Kind::Color), ("alert-tip", Kind::Color), ("alert-important", Kind::Color), ("alert-warning", Kind::Color), ("alert-caution", Kind::Color),
     ("alert-note-bar", Kind::Color), ("alert-tip-bar", Kind::Color), ("alert-important-bar", Kind::Color), ("alert-warning-bar", Kind::Color), ("alert-caution-bar", Kind::Color),
     ("diff-add-bg", Kind::Color), ("diff-del-bg", Kind::Color), ("button-bg", Kind::Color),
-    // Code.
     ("pl-comment", Kind::Color), ("pl-keyword", Kind::Color), ("pl-string", Kind::Color), ("pl-constant", Kind::Color),
     ("pl-entity", Kind::Color), ("pl-inserted", Kind::Color), ("pl-deleted", Kind::Color), ("pl-variable", Kind::Color), ("pl-tag", Kind::Color),
-    // Type.
     ("font-body", Kind::Fonts), ("font-code", Kind::Fonts),
     ("heading-scale", Kind::Nums(6, "six sizes in em, one per heading level, such as 2 1.5 1.25 1 0.875 0.85")),
     ("heading-weight", Kind::Weights),
@@ -138,7 +132,6 @@ const TOKENS: &[(&str, Kind)] = &[
     ("layout", Kind::Choice(&["github", "obsidian"])),
 ];
 
-/// A token's value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Color(Rgb),
@@ -178,7 +171,6 @@ impl Theme {
         }
     }
 
-    /// A token of numbers.
     pub fn nums(&self, name: &str) -> &[f32] {
         match self.token(name) {
             Value::Nums(n) => n,
@@ -186,7 +178,6 @@ impl Theme {
         }
     }
 
-    /// A token of one number.
     pub fn number(&self, name: &str) -> f32 {
         self.nums(name)[0]
     }
@@ -243,7 +234,6 @@ pub fn names() -> String {
     builtin_names().collect::<Vec<_>>().join(", ")
 }
 
-/// Whether a theme name is a file's path rather than a built-in's name.
 pub fn is_file(name: &str) -> bool {
     name.ends_with(".css") || name.contains('/')
 }

@@ -15,7 +15,6 @@ const STEP: Duration = Duration::from_millis(100);
 const DELAY: Duration = Duration::from_millis(100);
 /// Once drawn, the skeleton stays at least this long, so it never flashes.
 const MIN_SHOWN: Duration = Duration::from_millis(100);
-/// Frames in one shimmer sweep.
 const SWEEP: usize = 14;
 
 /// The colors and margins of a skeleton, taken from the page it stands in for.
@@ -76,7 +75,6 @@ struct Tune {
     cell: Option<((u32, u32), Size)>,
 }
 
-/// How far the first frame has got.
 #[derive(Clone, Copy)]
 enum Shown {
     No,
@@ -207,13 +205,11 @@ impl Drop for Loader {
     }
 }
 
-/// One row of the skeleton page.
 #[derive(Clone, Copy)]
 enum Line {
     Gap,
     /// A heading as wide as this percent of the page.
     Head(u16),
-    /// A line of text.
     Text(u16),
     /// A line in a code block; 0 is a padding row.
     Code(u16),

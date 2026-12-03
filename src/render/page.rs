@@ -86,7 +86,6 @@ impl HScroll {
         (self.x + 4.0 * s, tw, (tw * self.w / (self.w + self.max)).max(16.0 * s))
     }
 
-    /// The thumb's left edge and width at offset `off`.
     pub fn thumb(&self, off: f32, s: f32) -> (f32, f32) {
         let (tx, tw, thumb) = self.track(s);
         let r = if self.max > 0.0 { (off / self.max).clamp(0.0, 1.0) } else { 0.0 };
@@ -129,7 +128,6 @@ impl Button {
 
 pub struct Diagram {
     pub tree: Rc<resvg::usvg::Tree>,
-    /// The display item that draws it.
     pub item: usize,
     /// The item's place and picture at the fit size, to put back on reset.
     pub rect: (f32, f32, f32, f32),

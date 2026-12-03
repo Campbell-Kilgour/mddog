@@ -1,5 +1,3 @@
-//! The screen the terminal is on.
-
 /// The scale the first native page lays out at while `display_scale` reads the real one: every Mac
 /// screen since 2016 but an external 1x display.
 #[cfg(target_os = "macos")]

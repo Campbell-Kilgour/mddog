@@ -171,7 +171,6 @@ pub fn block(info: &str, code: &str) -> Runs {
     by_line(code, spans)
 }
 
-/// The token for a GitHub `pl-*` class.
 fn tok_of(class: &str) -> TokenKind {
     match class {
         "pl-c" => TokenKind::Comment,
@@ -250,7 +249,6 @@ fn ts_spans(config: &HighlightConfiguration, code: &str) -> Option<Vec<(usize, u
 mod tests {
     use super::*;
 
-    /// The class tree-sitter gives the first `needle` in `code`.
     fn class_of(lang: &str, code: &str, needle: &str) -> &'static str {
         let config = ts_config(lang).unwrap();
         let at = code.find(needle).unwrap();
@@ -301,7 +299,6 @@ mod tests {
         let yaml = block("yaml", "a: 1\n# c\n");
         assert_eq!(yaml.len(), 3);
         assert_eq!(yaml[1], [(0, 3, TokenKind::Comment)]);
-        // CRLF lines keep their offsets.
         let crlf = block("yaml", "a: 1\r\n# c\r\n");
         assert_eq!((crlf[1][0].0, crlf[1][0].2), (0, TokenKind::Comment), "{crlf:?}");
         assert_eq!(block("nosuchlang", "x\ny"), [vec![], vec![]]);

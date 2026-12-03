@@ -305,7 +305,6 @@ fn webp_tile(bmp: &Tile, low: &Tile, last: bool) -> Result<Option<WebpTile>, Str
     Ok(Some(WebpTile { sharp, width: bmp.width, height: bmp.height, small, small_width: low.width, small_height: low.height }))
 }
 
-/// A tile in memory, for the encoders.
 type Tile = Snapshot<Vec<u8>>;
 
 fn write_png(t: &Tile, path: &Path) -> Result<(), String> {

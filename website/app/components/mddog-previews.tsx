@@ -98,7 +98,6 @@ export function CodePreview({ className }: PreviewProps) {
   );
 }
 
-/** The Mermaid flowchart from the screenshot, drawn by hand in its page coordinates. */
 /** The Mermaid flowchart's drawing alone, for the page and for the expanded view. */
 export function PlanDiagramSvg({ className }: { className?: string }) {
   // Colors come from the theme's diagram tokens in mddog-preview.css.

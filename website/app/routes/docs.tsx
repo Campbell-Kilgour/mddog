@@ -35,7 +35,6 @@ function Content({
   const page = docs.getPage(path);
   if (!page) throw new Error(`unknown page: ${path}`);
 
-  // content is loaded lazily, call `page.preload()` in your loader to avoid suspending
   const { toc } = use(page.load());
   const Mdx = page.body;
 

@@ -59,7 +59,6 @@ pub fn fallback_cell(scale: f64) -> (u32, u32) {
     ((8.0 * scale) as u32, (16.0 * scale) as u32)
 }
 
-/// Rex, by the environment alone.
 pub fn rex_by_env() -> bool {
     std::env::var("TERM_PROGRAM").as_deref() == Ok("rex")
 }
@@ -69,7 +68,6 @@ pub fn herdr_by_env() -> bool {
     std::env::var("TERM_PROGRAM").as_deref() == Ok("herdr")
 }
 
-/// A place mddog refuses to run, known from the environment alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
     Tmux,
@@ -104,7 +102,6 @@ const TMUX_QUERY_WAIT: Duration = Duration::from_secs(1);
 const TMUX_FEATURES_WINDOW: u64 = 6;
 const TMUX_FEATURES_POLL: Duration = Duration::from_millis(50);
 
-/// What tmux says about passing Kitty images on to its terminal.
 #[derive(Debug, PartialEq, Eq)]
 enum TmuxImages {
     Yes,
@@ -226,7 +223,6 @@ impl Probe {
         self.version.starts_with("rex ") || rex_by_env()
     }
 
-    /// How many bytes of images the terminal keeps.
     pub fn storage_limit(&self) -> usize {
         kitty::storage_limit(self.herdr(), self.rex())
     }
@@ -369,7 +365,6 @@ fn dark_background(s: &str) -> Option<bool> {
 /// How long to wait for graphics replies that follow the DA1 reply.
 const GRAPHICS_GRACE: Duration = Duration::from_millis(150);
 
-/// How many of the three graphics query replies are in `b`.
 fn graphics_replies(b: &[u8]) -> usize {
     let s = String::from_utf8_lossy(b);
     ["Gi=4001;", "Gi=4002;", "Gi=4003;"].iter().filter(|k| s.contains(*k)).count()
@@ -615,7 +610,6 @@ fn cell(params: &str) -> Option<(u16, u16)> {
     Some((it.next()??, it.next()??))
 }
 
-/// The key a control byte stands for.
 fn control(c: u8) -> Key {
     match c {
         b'\r' | b'\n' => Key::Enter,

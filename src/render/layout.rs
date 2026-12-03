@@ -231,8 +231,6 @@ impl<'a> Layouter<'a> {
         self.pend_space = false;
     }
 
-    // ---------- blocks ----------
-
     fn gap(&self, prev: &Block, next: &Block, tight: bool) -> f32 {
         let s = self.s;
         let (prev, next) = (edge(prev, <[Block]>::last), edge(next, <[Block]>::first));
@@ -774,8 +772,6 @@ impl<'a> Layouter<'a> {
         }
     }
 
-    // ---------- tables ----------
-
     fn table(&mut self, aligns: &[Option<Align>], head: &[Vec<Inline>], rows: &[Vec<Vec<Inline>>], x: f32, w: f32, y: &mut f32) {
         let s = self.s;
         let ncol = head.len().max(rows.iter().map(std::vec::Vec::len).max().unwrap_or(0));
@@ -922,8 +918,6 @@ impl<'a> Layouter<'a> {
         }
         (mn, mx.max(cur))
     }
-
-    // ---------- inlines ----------
 
     fn atoms(&mut self, inl: &[Inline], tc: &TextStyle) -> Vec<Atom> {
         let mut out: Vec<Atom> = vec![];

@@ -14,7 +14,6 @@ fn probe_reply(cell: (u16, u16)) -> Vec<u8> {
     [b"\x1b]11;rgb:0a0a/0a0a/0f0f\x1b\\".as_slice(), &silent_probe_reply(cell)].concat()
 }
 
-/// `probe_reply` with no background answer.
 fn silent_probe_reply((w, h): (u16, u16)) -> Vec<u8> {
     format!("\x1b[6;{h};{w}t\x1bP>|libghostty\x1b\\\x1b[?2026;2$y\x1b_Gi=4001;OK\x1b\\\x1b_Gi=4002;EINVAL\x1b\\\x1b_Gi=4003;EINVAL\x1b\\\x1b[?62;22c").into_bytes()
 }
@@ -522,7 +521,6 @@ fn the_page_zooms_with_the_terminal_font() {
     let zoomed = page_after(&trace, "mark resize");
     let zoomed_top = top_after(&trace, "mark resize");
     wait_for(&out, sent, b"a=p,");
-    // And back to the startup font.
     resize(&tty, libc::winsize { ws_row: 40, ws_col: 100, ws_xpixel: 100 * 18, ws_ypixel: 40 * 38 });
     let end = Instant::now() + LIMIT;
     let back = loop {
@@ -964,7 +962,6 @@ fn help_follows_an_appearance_change() {
     assert!(dark, "help kept the light theme after the appearance turned dark");
 }
 
-/// Whether help draws in `theme` under the light and dark pair, after `step`.
 fn help_draws_in(name: &str, theme: &str, exe: &std::path::Path, reply: Vec<u8>, env: &[(&str, &str)], step: impl FnOnce(&mut std::fs::File, &Mutex<Vec<u8>>)) -> bool {
     let dir = scratch(name);
     std::fs::write(dir.join("mddog/config.toml"), "theme = \"light:github-light,dark:obsidian-dark\"\n").unwrap();
@@ -1152,7 +1149,6 @@ fn unbase64(s: &str) -> Vec<u8> {
     out
 }
 
-/// Every complete OSC 7577 report in `out`.
 fn reports(out: &[u8]) -> Vec<Report> {
     let mut found = Vec::new();
     let mut at = 0;
@@ -1969,7 +1965,6 @@ fn back_to_a_file_does_not_bring_back_its_old_notice() {
     assert_eq!(quit, Some(true));
 }
 
-/// Waits until `mark` is in the trace `n` times.
 fn wait_count(trace: &std::path::Path, mark: &str, n: usize) {
     let end = Instant::now() + LIMIT;
     while std::fs::read_to_string(trace).unwrap_or_default().matches(mark).count() < n {

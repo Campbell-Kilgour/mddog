@@ -44,7 +44,6 @@ pub struct Images {
     rx: Receiver<(String, Option<Arc<Vec<u8>>>)>,
     /// Stops this page's queued and running fetches when a reload replaces it.
     stops: Vec<Arc<std::sync::atomic::AtomicBool>>,
-    /// See `Engine::set_offline`.
     pub offline: bool,
     /// Local images bigger than this many bytes show their alt text.
     pub max_local: Option<u64>,
@@ -257,7 +256,6 @@ impl Images {
         }
     }
 
-    /// How many remote images are still loading.
     pub fn loading(&self) -> usize {
         self.map.values().filter(|s| matches!(s, LoadState::Loading)).count()
     }

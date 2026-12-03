@@ -9,12 +9,10 @@ const TILES: &str = "mddog-tiles-";
 const STDIN: (&str, &str) = ("mddog-", "-stdin.md");
 const GRAPHICS: &str = "tty-graphics-protocol-mddog-";
 
-/// A folder for headless mode's tiles.
 pub fn tiles_dir() -> PathBuf {
     temp_path(TILES, "")
 }
 
-/// Where standard input is copied, to be shown as a file.
 pub fn stdin_copy() -> PathBuf {
     temp_path(STDIN.0, STDIN.1)
 }
@@ -24,7 +22,7 @@ pub fn graphics_file(tag: &str) -> PathBuf {
     temp_path(GRAPHICS, &format!("-{tag}"))
 }
 
-/// `<prefix><pid>-<nonce><suffix>`, which `temp_owner` reads back.
+/// `<prefix><pid>-<nonce><suffix>`, which `owner` reads back.
 fn temp_path(prefix: &str, suffix: &str) -> PathBuf {
     std::env::temp_dir().join(format!("{prefix}{}-{:x}{suffix}", std::process::id(), nonce()))
 }
@@ -59,14 +57,12 @@ pub fn owner(name: &str) -> Option<i32> {
     name.strip_prefix(STDIN.0)?.strip_suffix(STDIN.1).and_then(pid_nonce)
 }
 
-/// The number in `<number>-<lowercase hex>`.
 fn pid_nonce(s: &str) -> Option<i32> {
     let (n, nonce) = s.split_once('-')?;
     let hex = !nonce.is_empty() && nonce.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     (hex && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then(|| n.parse().ok()).flatten()
 }
 
-/// Owned by this process's real user.
 pub fn mine(meta: &std::fs::Metadata) -> bool {
     // SAFETY: getuid takes no arguments, cannot fail, and touches no memory.
     meta.uid() == unsafe { libc::getuid() }

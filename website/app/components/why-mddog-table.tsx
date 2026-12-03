@@ -28,7 +28,6 @@ export function Yes() {
   return <Mark value strong />;
 }
 
-/** An X, as the comparison table draws a no. */
 export function No() {
   return <Mark value={false} strong={false} />;
 }

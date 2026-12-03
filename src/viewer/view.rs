@@ -32,7 +32,6 @@ const PROBE_WAIT: Duration = Duration::from_secs(1);
 /// When a start with no background answer asks for the scheme again.
 const SCHEME_REASK: Duration = Duration::from_secs(1);
 const CLICK_AGAIN: Duration = Duration::from_millis(300);
-/// The time between a glide's frames.
 const GLIDE_FRAME: Duration = Duration::from_millis(8);
 const FOLD_IDLE: Duration = Duration::from_secs(1);
 /// How long the page stays still before its OSC 8 link cells come back, so scrolling doesn't rewrite every link each frame.
@@ -186,7 +185,6 @@ fn zoom_start_at(start: Size, size: Size, rex: bool, hidpi: bool, early: bool) -
     if (early || stand_in(start)) && !stand_in(size) { size } else { start }
 }
 
-/// Snapshots `height` device pixels from `top`.
 fn snapper(engine: &Engine, scale: f64) -> impl FnMut(u32, u32) -> Option<Pixels> + '_ {
     move |top, height| engine.snapshot(f64::from(top) / scale, f64::from(height) / scale, scale, |n| Shm::create(kitty::shm_name(), n))
 }
@@ -261,7 +259,6 @@ pub struct Viewer {
     cache: Cache,
     img_col: u16,
     img_cols: u16,
-    /// The unknown config keys notice hasn't shown yet.
     unknown_keys_due: bool,
     /// The OSC 8 link cells on screen, with `open_links = "terminal"`.
     linked: Vec<LinkCell>,
@@ -269,7 +266,6 @@ pub struct Viewer {
     links_due: Option<Instant>,
     /// Whether the page loaded. A missing page makes the next re-render or file event try again.
     loaded: bool,
-    /// The loaded page's theme.
     theme: &'static Theme,
     /// A click changed the page (a copy, a disclosure, a button) since it loaded, which a reload undoes.
     touched: bool,
@@ -279,7 +275,6 @@ pub struct Viewer {
     quit: bool,
     /// Whether a file is loaded. False while the list that `mdd` started with is up.
     opened: bool,
-    /// The last resume sequence this run sent.
     sent: Sent,
     picker: Option<Picker>,
     listing: bool,
@@ -1258,7 +1253,6 @@ impl Viewer {
         link::by_terminal().then(|| link::open_click(&self.link_terminal())).flatten()
     }
 
-    /// Copies the page's selection, if there is one.
     fn copy_selection(&mut self) {
         let text = self.engine.selection_text();
         if !text.is_empty() {
@@ -1399,7 +1393,6 @@ impl Viewer {
         show
     }
 
-    /// Redraws `rects` after a page change. Returns whether there were any.
     fn redraw(&mut self, rects: &[Rect]) -> bool {
         self.invalidate(rects);
         !rects.is_empty()
@@ -1451,7 +1444,6 @@ impl Viewer {
         self.app.back_rows().iter().map(|&r| if r > 0 { position::capture(&self.layout.blocks, f64::from(self.phase + r * self.cell_h) / self.scale) } else { None }).collect()
     }
 
-    /// Which part of the screen a cell is in.
     fn region(&self, (col, row): (u16, u16)) -> Region {
         if u32::from(row) > self.viewport_rows() {
             Region::Status
@@ -1462,7 +1454,6 @@ impl Viewer {
         }
     }
 
-    /// Device px from the page's CSS px.
     fn px_of(&self, css: f64) -> u32 {
         (css * self.scale).round() as u32
     }
@@ -2210,7 +2201,6 @@ impl Viewer {
         self.quit = true;
     }
 
-    /// Opens a file from the list.
     fn pick(&mut self, path: PathBuf) {
         match std::fs::read(&path) {
             Ok(bytes) => self.open(path, bytes, None),

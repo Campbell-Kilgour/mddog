@@ -9,9 +9,7 @@ pub use crate::theme::Rgb;
 /// only where the two draw a part with different shapes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
-    /// GitHub's README.
     Github,
-    /// Obsidian's reading view.
     Obsidian,
 }
 
@@ -143,7 +141,6 @@ pub struct Theme {
     pub tabular_numbers: bool,
     /// GitHub's disabled checkbox, unticked then ticked: border, fill and tick.
     pub task_box: [[Rgb; 3]; 2],
-    /// The code copy button's tooltip.
     pub tooltip_bg: Rgb,
 }
 

@@ -14,7 +14,6 @@ pub mod view;
 
 use crate::term::Key;
 
-/// What wakes the viewer's event loop.
 pub enum Event {
     Key(Key),
     Gone(u32),
@@ -23,7 +22,6 @@ pub enum Event {
     /// When the signal came.
     Resize(std::time::Instant),
     FileChanged,
-    /// The file list has new entries.
     Listed,
     /// A file list preview finished drawing.
     Previewed,
@@ -31,7 +29,6 @@ pub enum Event {
     Quit,
 }
 
-/// Every truecolor in `s`, for the tests of the parts drawn in cells.
 #[cfg(test)]
 fn sgr_colors(s: &str) -> Vec<crate::theme::Rgb> {
     let re = regex::Regex::new(r"\x1b\[[34]8;2;(\d+);(\d+);(\d+)m").unwrap();

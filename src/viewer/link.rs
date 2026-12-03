@@ -7,7 +7,6 @@ use std::process::{Command, Stdio};
 pub enum Link {
     /// A web or mail link, for the system to open.
     Open(String),
-    /// A heading on the page, by its id.
     Anchor(String),
     /// A local file, as the link wrote it: a relative path, a `/` path from the repo, or a `file://` URL.
     File(String),
@@ -39,7 +38,6 @@ fn scheme(url: &str) -> Option<&str> {
     (c.next()?.is_ascii_alphabetic() && c.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))).then_some(s)
 }
 
-/// What a click on a `File` link does.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Follow {
     /// Shows the Markdown file in the viewer, at the heading with this id, if any.

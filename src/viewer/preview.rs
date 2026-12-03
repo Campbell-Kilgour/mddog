@@ -12,7 +12,6 @@ use crate::render::engine::Engine;
 use crate::term::kitty::{self, Medium, Place, Shm};
 use crate::theme::Theme;
 
-/// The most files whose previews stay in the terminal.
 const KEEP: usize = 6;
 /// A screen of text takes about one source line per 7 CSS px of height.
 const MIN_LINES: usize = 40;
@@ -538,7 +537,6 @@ mod tests {
         assert!(p.shared.q.lock().unwrap().jobs.is_empty());
     }
 
-    /// Markdown files in a new temp folder, and their keys.
     fn files(tag: &str, n: usize) -> (PathBuf, Vec<Key>) {
         let dir = std::env::temp_dir().join(format!("mddog-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

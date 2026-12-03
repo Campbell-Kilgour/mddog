@@ -69,7 +69,6 @@ function DemoDiagram() {
   );
 }
 
-/** One macOS window showing the sample page in a theme. */
 function ThemeWindow({ theme, front }: { theme: Theme; front: boolean }) {
   return (
     <div className="mdd mdd-window" data-theme={theme} aria-hidden>

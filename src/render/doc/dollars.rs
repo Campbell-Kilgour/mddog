@@ -148,7 +148,6 @@ fn table_start(chunk: &str) -> usize {
     chunk.len()
 }
 
-/// The line without its block quote markers, and how many it had.
 fn unquote(line: &str) -> (&str, usize) {
     let (mut s, mut depth) = (line, 0);
     loop {

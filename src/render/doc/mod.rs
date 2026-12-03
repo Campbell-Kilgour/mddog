@@ -244,7 +244,6 @@ fn line_breaks(s: &str) -> usize {
     s.matches('\n').count() + s.matches('\r').count() - s.matches("\r\n").count()
 }
 
-/// The HTML is only comments and white space.
 fn only_comments(h: &str) -> bool {
     let mut rest = h;
     while let Some(i) = rest.find("<!--") {
@@ -480,7 +479,6 @@ impl Builder {
                         BlockQuoteKind::Warning => Alert::Warning,
                         BlockQuoteKind::Caution => Alert::Caution,
                     };
-                    // The popped frame's parent is now on top.
                     let body = f.marker.as_ref().map_or(!blocks.is_empty(), |m| m.body);
                     if matches!(self.top().kind, FrameKind::Root) && body { Block::Alert { kind: k, title: None, fold: None, body: blocks } } else { demote(k, f.marker, blocks) }
                 }
@@ -1288,7 +1286,6 @@ fn callout_marker(t: &str, next_breaks: bool) -> Option<(String, Option<bool>, &
     Some((word, fold, rest))
 }
 
-/// Drops the whitespace at both ends of a run of inlines, and the runs left empty.
 fn trim_inlines(mut v: Vec<Inline>) -> Vec<Inline> {
     if let Some(Inline::Text(t, _)) = v.first_mut() {
         *t = t.trim_start().to_string();

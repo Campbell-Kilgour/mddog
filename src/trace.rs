@@ -24,7 +24,6 @@ pub fn enabled() -> bool {
     file().is_some()
 }
 
-/// Appends `line` to the trace with the wall clock and `ms`.
 pub fn log(line: impl std::fmt::Display) {
     if let Some(path) = file() {
         use std::io::Write;
@@ -36,7 +35,6 @@ pub fn log(line: impl std::fmt::Display) {
     }
 }
 
-/// A timing mark: in the trace, and on stderr under `MDDOG_DEBUG`.
 pub fn mark(phase: &str) {
     static DEBUG: OnceLock<bool> = OnceLock::new();
     let t = ms();

@@ -46,7 +46,6 @@ impl FontKey {
     pub fn new(size: f32, style: u16) -> FontKey {
         FontKey { size: (size * 16.0).round() as u32, style, track: 0 }
     }
-    /// The same font with `em` of letter spacing.
     pub fn tracked(self, em: f32) -> FontKey {
         FontKey { track: (em * 1000.0).round() as i16, ..self }
     }

@@ -266,7 +266,6 @@ fn tag_end(s: &str) -> Option<usize> {
     None
 }
 
-/// The value of attribute `name` in a tag's attribute text.
 fn attr<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
     let mut rest = attrs;
     loop {

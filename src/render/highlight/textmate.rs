@@ -63,7 +63,6 @@ fn includes(json: &[u8]) -> Vec<String> {
 }
 
 impl TextMate {
-    /// The grammar scope for a fence's language name, made ready to tokenize.
     fn scope(&self, lang: &str) -> Option<String> {
         let scope = if deflated(lang).is_some() { lang } else { self.aliases.get(lang)? };
         let mut json = self.json.borrow_mut();

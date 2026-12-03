@@ -349,7 +349,6 @@ impl Parser {
         }
         s
     }
-    /// The command name at the cursor, without moving it.
     fn peek_command(&mut self) -> Option<String> {
         if self.peek() != Some('\\') {
             return None;
@@ -380,7 +379,6 @@ impl Parser {
             None => Node::Group(vec![]),
         }
     }
-    /// `[...]` if one comes next.
     fn opt_arg(&mut self) -> Option<Node> {
         self.ws();
         if self.peek() != Some('[') {
@@ -1363,7 +1361,6 @@ impl<'a> Layout<'a> {
         out.w += w;
     }
 
-    /// `base` with `over` centered above it and `under` centered below.
     fn limits_box(&mut self, base: MBox, over: Option<MBox>, under: Option<MBox>, st: MathStyle) -> MBox {
         let (mut sp, mut sb) = (over, under);
         let mut w = base.w;

@@ -142,7 +142,6 @@ struct Job {
     run: Box<dyn FnOnce() + Send>,
 }
 
-/// The queued fetches, and how many run on each host.
 struct Pool {
     jobs: VecDeque<Job>,
     hosts: BTreeMap<String, usize>,
@@ -267,7 +266,6 @@ fn cache_dir() -> PathBuf {
 const KEEP_MAX: Duration = Duration::from_secs(3600);
 const DISK_BYTES: u64 = 64 << 20;
 
-/// Called by the sweep.
 pub fn prune_disk(now: SystemTime) {
     prune(&disk_dir(), now);
 }
@@ -356,7 +354,6 @@ fn image_type(mime: &str) -> bool {
     m.starts_with("image/") || m == "application/octet-stream" || m == "binary/octet-stream"
 }
 
-/// Fetches `url` (http or https) and returns its body. Returns `None`, early and silently, once `stop` is set.
 /// The cached response for `url`, with no request, so browsing the file list never contacts an image server.
 pub fn cached_only(url: &str) -> Option<Arc<Vec<u8>>> {
     if let Some(e) = cached(url) {
@@ -368,11 +365,11 @@ pub fn cached_only(url: &str) -> Option<Arc<Vec<u8>>> {
     Some(body)
 }
 
+/// Fetches `url` (http or https) and returns its body. Returns `None`, early and silently, once `stop` is set.
 pub fn fetch(agent: &ureq::Agent, url: &str, stop: &AtomicBool) -> Option<Result<Arc<Vec<u8>>, Fail>> {
     fetch_in(agent, url, stop, Some(disk_dir()))
 }
 
-/// `fetch`, with the disk cache in `disk`, or none.
 fn fetch_in(agent: &ureq::Agent, url: &str, stop: &AtomicBool, disk: Option<PathBuf>) -> Option<Result<Arc<Vec<u8>>, Fail>> {
     if let Some(e) = cached(url) {
         return Some(Ok(e.body.clone()));

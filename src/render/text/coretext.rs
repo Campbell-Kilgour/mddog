@@ -1,4 +1,3 @@
-//! Fonts, text measurement and drawing through CoreText.
 use super::*;
 use crate::render::canvas::Canvas;
 use core_foundation::attributed_string::CFMutableAttributedString;
@@ -28,7 +27,6 @@ impl Fonts {
         Fonts { fonts: HashMap::new(), lines: HashMap::new(), body: vec![], code: vec![], scale: 1.0 }
     }
 
-    /// Draws with the theme's fonts from now on.
     pub fn set_families(&mut self, body: Vec<String>, code: Vec<String>) {
         if (&body, &code) != (&self.body, &self.code) {
             (self.body, self.code) = (body, code);
@@ -430,7 +428,6 @@ fn weighted(f: &CTFont, css: u16) -> CTFont {
     }
 }
 
-/// The font for CSS size `px` and `style`.
 fn make_font(px: f32, style: u16, names: &[String]) -> CTFont {
     let size = px as f64;
     if style & MATH != 0 {

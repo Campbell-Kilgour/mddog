@@ -1,7 +1,6 @@
 use crate::render::engine::Snapshot;
 use crate::term::kitty::Shm;
 
-/// A tile drawn into shared memory, ready to send.
 pub type Pixels = Snapshot<Shm>;
 use crate::term::kitty::{self, Medium, Place};
 
@@ -355,7 +354,6 @@ impl Cache {
         self.placed = placed;
     }
 
-    /// Whether the tiles fit in the storage limit together, at `width` pixels wide.
     pub fn fits(&self, tiles: &[usize], width: u32) -> bool {
         let need = |t: &Tile| if t.resident { t.bytes } else { (width * (t.height + t.post) * 4) as usize };
         tiles.iter().map(|&i| need(&self.tiles[i])).sum::<usize>() <= self.storage_limit

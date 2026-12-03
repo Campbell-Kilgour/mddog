@@ -13,7 +13,6 @@ pub struct Config {
     pub theme: ThemeSpec,
     /// Releasing a drag or double-click selection copies it.
     pub copy_on_select: bool,
-    /// How `> [!kind]` blocks read.
     #[serde(deserialize_with = "callouts_or_default")]
     pub callouts: Callouts,
     pub max_width: MaxWidth,
@@ -24,7 +23,6 @@ pub struct Config {
     #[serde(deserialize_with = "open_command")]
     pub open_command: Vec<String>,
     pub file_list: FileList,
-    /// The `theme` key's themes, read.
     #[serde(skip)]
     pub themes: Themes,
     /// Keys this version doesn't know, as dotted paths, ignored.
@@ -104,14 +102,12 @@ impl FileList {
     }
 }
 
-/// Who opens web and mail links.
 #[derive(Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum OpenLinks {
     /// The terminal over SSH with no forwarded display and the default `open_command`, else the command.
     #[default]
     Auto,
-    /// mddog runs `open_command`.
     Command,
     /// The terminal, from OSC 8 cells under each link.
     Terminal,
@@ -841,7 +837,6 @@ mod tests {
         assert!(c.themes.light.dark);
         let abs = dir.join("mine.css").display().to_string();
         assert!(parse(&format!("theme = {abs:?}\n")).unwrap().themes.light.dark);
-        // A bad token stops mddog with the config line, the file and the token.
         std::fs::write(dir.join("bad.css"), ":root{color-scheme:dark;--mddog-tint:#101010}").unwrap();
         let e = super::parse("copy_on_select = false\ntheme = \"bad.css\"\n", &dir).unwrap_err();
         assert_eq!(e, format!("line 2: theme: {}: --mddog-tint: unknown token. A theme sets color-scheme and the --mddog-* tokens that docs/themes.md lists", dir.join("bad.css").display()));

@@ -460,7 +460,6 @@ mod tests {
         assert!(out.contains(&format!("\x1b[3;1H{}{}{}", dark().reset(), fg(dark().border), "─".repeat(25))));
     }
 
-    /// The text drawn on screen line `r` of the sidebar, without its escape codes.
     fn sidebar_line(out: &str, r: usize) -> String {
         let mut chars = out.split(&format!("\x1b[{r};1H")).nth(1).unwrap().chars();
         let mut text = String::new();
@@ -482,7 +481,6 @@ mod tests {
         out
     }
 
-    /// The last three columns of screen lines 1 to 9, one line each.
     fn edges(entries: usize, offset: u32) -> Vec<String> {
         let out = sidebar((0..entries).map(|i| app::Entry { depth: 0, root: true, title: format!("h{i}"), row: i as u32 }).collect(), offset);
         (1..=9)

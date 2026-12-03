@@ -61,7 +61,6 @@ pub fn path(p: &Path) -> Option<PathBuf> {
     Some(if std::fs::canonicalize(&out).is_ok_and(|c| c == real) { out } else { real })
 }
 
-/// Seconds since the Unix epoch, or `None` for a clock at or before it.
 pub fn now() -> Option<u64> {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs()).filter(|&t| t > 0)
 }
@@ -77,7 +76,6 @@ pub fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// The full report sequence, or `None` when the command can't be reported.
 pub fn report(pid: u32, time: u64, argv: &[&str], token: &str) -> Option<String> {
     if argv.first().is_none_or(|a| a.is_empty()) || argv.iter().any(|a| a.chars().any(char::is_control)) {
         return None;

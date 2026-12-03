@@ -47,7 +47,6 @@ impl Debounce {
     }
 }
 
-/// How long a glide lasts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pace {
     /// `per_page` for each `page` pixels it covers.
@@ -117,7 +116,6 @@ pub struct Notice {
 pub enum OnClick {
     /// Only what the hints under the pointer do.
     Hints,
-    /// Goes back, as Backspace does.
     GoBack,
     /// A second click on `q` quits.
     Quit,
@@ -201,7 +199,6 @@ pub struct App {
     pub help_top: u32,
     pub expanded: bool,
     pub notice: Option<Notice>,
-    /// The target of the link under the pointer.
     pub link_url: Option<String>,
     pub missing: bool,
     /// Backspace with no jump left goes back to the file opened before this one.
@@ -976,7 +973,6 @@ impl App {
         s
     }
 
-    /// The bottom row's hints: the label, what it does, and the key a click on it sends.
     pub fn hints(&self) -> Vec<Hint> {
         const HELP: Hint = ("?", "help", Key::Char('?'));
         if self.expanded {
@@ -1006,7 +1002,6 @@ impl App {
     }
 }
 
-/// How far a scroll key moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
     Row,

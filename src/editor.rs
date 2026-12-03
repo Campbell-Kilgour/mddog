@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-/// The editor command line: `$EDITOR` trimmed, or `vi` when it is unset or blank.
 fn resolve(editor: Option<&str>) -> &str {
     editor.map(str::trim).filter(|e| !e.is_empty()).unwrap_or("vi")
 }

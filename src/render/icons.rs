@@ -26,7 +26,6 @@ pub enum Icon {
 }
 
 impl Icon {
-    /// A button's icon: its kind's, or the check once it copied.
     pub fn of(kind: BtnKind, copied: bool) -> Icon {
         match (kind, copied) {
             (BtnKind::Expand, _) => Icon::Expand,

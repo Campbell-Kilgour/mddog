@@ -35,7 +35,6 @@ pub struct Layout {
     pub height: f64,
 }
 
-/// What a click on the page did.
 #[derive(Debug, PartialEq)]
 pub enum Press {
     Nothing,
@@ -52,7 +51,6 @@ pub enum Press {
     Other,
 }
 
-/// The mouse pointer a spot on the page asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pointer {
     Default,
@@ -65,7 +63,6 @@ pub enum Pointer {
 pub enum Select {
     /// From the anchor point to the focus point.
     Range(f64, f64, f64, f64),
-    /// The word at a point.
     Word(f64, f64),
     Clear,
 }
@@ -152,7 +149,6 @@ impl Engine {
         Engine { width: Cell::new(width), max_width: Cell::new(f64::INFINITY), scale: Cell::new(scale), smooth, display_p3: Cell::new(false), offline: Cell::new(false), st: RefCell::new(st) }
     }
 
-    /// Parses and lays out `src` in place of the page.
     pub fn load(&self, src: &str, base: &Path, wrap: bool, th: &crate::theme::Theme, callouts: doc::Callouts) {
         let mut st = self.st.borrow_mut();
         crate::trace::mark("parse start");
@@ -431,7 +427,6 @@ impl Engine {
         self.css((b.x - 4.0 * s, b.y - 4.0 * s, b.w + 8.0 * s, b.h + 8.0 * s))
     }
 
-    /// Device pixels from CSS pixels.
     fn px(&self, v: f64) -> f32 {
         (v * self.scale.get()) as f32
     }
@@ -615,7 +610,6 @@ impl Engine {
         self.st.borrow().sel.is_some_and(|(a, b)| a < b)
     }
 
-    /// How many remote images are still loading.
     pub fn pending_images(&self) -> usize {
         self.st.borrow().images.loading()
     }
@@ -682,7 +676,6 @@ impl Engine {
         hit.filter(|&i| self.shift(st, i, d)).map(|i| vec![self.region(st, i)]).unwrap_or_default()
     }
 
-    /// Scrolls every wide block between `top` and `bottom` sideways by `d`.
     pub fn code_scroll_view(&self, top: f64, bottom: f64, d: f64) -> Vec<Rect> {
         let mut st = self.st.borrow_mut();
         let st = &mut *st;
@@ -778,7 +771,6 @@ impl Engine {
         moved
     }
 
-    /// The track of block `i`'s scroll bar, its left end and width, and the thumb's width, in page pixels.
     fn thumb(&self, st: &State, i: usize) -> (f32, f32) {
         st.page.hscroll[i].thumb(st.ov.hoff[i], self.scale.get() as f32)
     }

@@ -5,7 +5,6 @@
 use mddog::config::Callouts;
 use mddog::render::doc::{Alert, Block, Inline, parse_with};
 
-/// The one block `src` parses to, read in Obsidian mode.
 fn one(src: &str) -> Block {
     let mut d = parse_with(src, Callouts::Obsidian);
     assert_eq!(d.blocks.len(), 1, "{src:?} -> {:?}", d.blocks);
