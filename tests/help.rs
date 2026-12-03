@@ -257,6 +257,62 @@ fn tmux_zellij_and_warp_are_refused_before_any_escape() {
     }
 }
 
+/// A `PATH` that finds a fake `tmux` running `script` first.
+fn fake_tmux(name: &str, script: &str) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch(name);
+    let tmux = dir.join("tmux");
+    std::fs::write(&tmux, format!("#!/bin/sh\n{script}\n")).unwrap();
+    std::fs::set_permissions(&tmux, std::fs::Permissions::from_mode(0o755)).unwrap();
+    format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default())
+}
+
+#[test]
+fn tmux_that_never_answers_is_refused() {
+    let path = fake_tmux("tmux-stuck", "exec sleep 30");
+    let Viewer { mut child, out, .. } = open(GFM, 80, &[("TMUX", "/tmp/tmux-1/default,1,0"), ("PATH", &path)]);
+    wait_for(&out, 0, b"tmux");
+    let exit = exits_within(&mut child, LIMIT);
+    let _ = child.kill();
+    assert_eq!(exit, Some(false), "a stuck tmux wasn't refused");
+    assert!(find(&out.lock().unwrap(), b"\x1b").is_none(), "a stuck tmux got an escape sequence");
+}
+
+#[test]
+fn tmux_that_learns_the_terminal_late_runs() {
+    let script = "dir=$(dirname \"$0\")\nif [ -e \"$dir/asked\" ]; then echo \"1 $(date +%s) 256,kittygraphics\"; else touch \"$dir/asked\"; echo \"1 $(date +%s) 256\"; fi";
+    let path = fake_tmux("tmux-late", script);
+    let Viewer { mut child, mut tty, out } = open(GFM, 80, &[("TMUX", "/tmp/tmux-1/default,1,0"), ("PATH", &path)]);
+    wait_for(&out, 0, b"a=p,");
+    tty.write_all(b"q").unwrap();
+    let quit = exits_within(&mut child, LIMIT);
+    let _ = child.kill();
+    assert_eq!(quit, Some(true));
+}
+
+#[test]
+fn tmux_that_fails_once_while_learning_runs() {
+    let script = "dir=$(dirname \"$0\")\nn=$(cat \"$dir/n\" 2>/dev/null || echo 0)\necho $((n + 1)) > \"$dir/n\"\ncase $n in 0) echo \"1 $(date +%s) 256\" ;; 1) exit 1 ;; *) echo \"1 $(date +%s) 256,kittygraphics\" ;; esac";
+    let path = fake_tmux("tmux-flaky", script);
+    let Viewer { mut child, mut tty, out } = open(GFM, 80, &[("TMUX", "/tmp/tmux-1/default,1,0"), ("PATH", &path)]);
+    wait_for(&out, 0, b"a=p,");
+    tty.write_all(b"q").unwrap();
+    let quit = exits_within(&mut child, LIMIT);
+    let _ = child.kill();
+    assert_eq!(quit, Some(true));
+}
+
+#[test]
+fn tmux_that_passes_images_runs() {
+    let path = fake_tmux("tmux", "echo \"1 $(date +%s) 256,clipboard,kittygraphics,sync\"");
+    let Viewer { mut child, mut tty, out } = open(GFM, 80, &[("TMUX", "/tmp/tmux-1/default,1,0"), ("PATH", &path)]);
+    wait_for(&out, 0, b"a=p,");
+    tty.write_all(b"q").unwrap();
+    let quit = exits_within(&mut child, LIMIT);
+    let _ = child.kill();
+    assert_eq!(quit, Some(true));
+}
+
 #[test]
 fn piped_markdown_opens() {
     let shell = "printf '# Piped\\n' | \"$MDD\" -";

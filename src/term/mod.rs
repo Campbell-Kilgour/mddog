@@ -77,10 +77,11 @@ pub enum Refused {
     Warp,
 }
 
-/// Where mddog can't show the page, found before anything goes to the terminal: tmux takes the probe's
-/// graphics query as the pane's title. `var` looks up an environment variable.
-pub fn refused_by_env(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<Refused> {
-    if var("TMUX").is_some() {
+/// Where mddog can't show the page, found before anything goes to the terminal: a tmux without images takes the
+/// probe's graphics query as the pane's title. `var` looks up an environment variable, and `tmux_images` asks
+/// tmux whether it passes images on.
+pub fn refused_by_env(var: impl Fn(&str) -> Option<std::ffi::OsString>, tmux_images: impl FnOnce() -> bool) -> Option<Refused> {
+    if var("TMUX").is_some() && !tmux_images() {
         Some(Refused::Tmux)
     } else if var("ZELLIJ").is_some() {
         Some(Refused::Zellij)
@@ -90,6 +91,77 @@ pub fn refused_by_env(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Optio
         Some(Refused::Warp)
     } else {
         None
+    }
+}
+
+const TMUX_IMAGES_QUERY: &str = "#{image_support} #{client_created} #{client_termfeatures}";
+/// How long tmux gets to answer before mddog takes it as a tmux without images, so a stuck server can't hang startup.
+const TMUX_QUERY_WAIT: Duration = Duration::from_secs(1);
+/// How long after its terminal attaches tmux can still learn that the terminal shows Kitty graphics: tmux's own
+/// 5 s query timeout, which starts at attach, plus a second because `client_created` is in whole seconds. tmux
+/// asks the terminal only after the command that opened it is done, so `tmux new mdd` can ask before the answer
+/// is in.
+const TMUX_FEATURES_WINDOW: u64 = 6;
+const TMUX_FEATURES_POLL: Duration = Duration::from_millis(50);
+
+/// What tmux says about passing Kitty images on to its terminal.
+#[derive(Debug, PartialEq, Eq)]
+enum TmuxImages {
+    Yes,
+    No,
+    /// Built with images, and the terminal attached too recently for tmux to have heard whether it shows Kitty
+    /// graphics.
+    NotYet,
+}
+
+/// Whether the tmux this runs in passes Kitty images on to its terminal, asked of tmux itself so nothing goes to
+/// the terminal first.
+pub fn tmux_shows_images() -> bool {
+    let until = Instant::now() + Duration::from_secs(TMUX_FEATURES_WINDOW + 1);
+    let mut pending = false;
+    loop {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let failed = if pending { TmuxImages::NotYet } else { TmuxImages::No };
+        let answer = ask_tmux().as_deref().map_or(failed, |r| tmux_report(r, now));
+        pending |= answer == TmuxImages::NotYet;
+        match answer {
+            TmuxImages::Yes => return true,
+            TmuxImages::No => return false,
+            TmuxImages::NotYet if Instant::now() >= until => return false,
+            TmuxImages::NotYet => std::thread::sleep(TMUX_FEATURES_POLL),
+        }
+    }
+}
+
+fn ask_tmux() -> Option<String> {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("tmux").args(["display-message", "-p", TMUX_IMAGES_QUERY]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let until = Instant::now() + TMUX_QUERY_WAIT;
+    while matches!(child.try_wait(), Ok(None)) {
+        if Instant::now() >= until {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let out = child.wait_with_output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Reads tmux's answer to `TMUX_IMAGES_QUERY` at `now`, in seconds since the epoch. tmux lists `kittygraphics`
+/// for a Kitty terminal even when it was built without images, so both parts must say yes.
+fn tmux_report(report: &str, now: u64) -> TmuxImages {
+    let mut parts = report.trim().splitn(3, ' ');
+    let (support, created, features) = (parts.next().unwrap_or(""), parts.next().and_then(|c| c.parse::<u64>().ok()), parts.next().unwrap_or(""));
+    if support != "1" {
+        TmuxImages::No
+    } else if features.split(',').any(|f| f == "kittygraphics") {
+        TmuxImages::Yes
+    } else if created.is_some_and(|c| now < c.saturating_add(TMUX_FEATURES_WINDOW)) {
+        TmuxImages::NotYet
+    } else {
+        TmuxImages::No
     }
 }
 
@@ -801,11 +873,27 @@ mod tests {
 
     #[test]
     fn refuses_by_the_environment() {
-        let env = |vars: &'static [(&str, &str)]| refused_by_env(|k| vars.iter().find(|v| v.0 == k).map(|v| v.1.into()));
-        assert_eq!(env(&[("TMUX", "/tmp/tmux-1/default,1,0"), ("TERM_PROGRAM", "tmux")]), Some(Refused::Tmux));
+        let env_with = |vars: &'static [(&str, &str)], images: bool| refused_by_env(|k| vars.iter().find(|v| v.0 == k).map(|v| v.1.into()), || images);
+        let env = |vars| env_with(vars, false);
+        let tmux = &[("TMUX", "/tmp/tmux-1/default,1,0"), ("TERM_PROGRAM", "tmux")];
+        assert_eq!(env(tmux), Some(Refused::Tmux));
+        assert_eq!(env_with(tmux, true), None);
         assert_eq!(env(&[("ZELLIJ", "0")]), Some(Refused::Zellij));
         assert_eq!(env(&[("TERM_PROGRAM", "WarpTerminal")]), Some(Refused::Warp));
         assert_eq!(env(&[("TERM_PROGRAM", "ghostty")]), None);
+    }
+
+    #[test]
+    fn tmux_shows_images_only_when_built_with_them_and_the_terminal_has_kitty_graphics() {
+        let now = 1_000_000;
+        assert_eq!(tmux_report("1 999990 256,clipboard,kittygraphics,sync\n", now), TmuxImages::Yes);
+        assert_eq!(tmux_report("0 999990 256,clipboard,kittygraphics,sync\n", now), TmuxImages::No);
+        assert_eq!(tmux_report(" 999990 256,clipboard,kittygraphics,sync\n", now), TmuxImages::No);
+        assert_eq!(tmux_report("", now), TmuxImages::No);
+        assert_eq!(tmux_report("1 999999 256,clipboard,sixel,sync\n", now), TmuxImages::NotYet);
+        assert_eq!(tmux_report("1 999995 \n", now), TmuxImages::NotYet);
+        assert_eq!(tmux_report("1 999994 256,clipboard,sixel,sync\n", now), TmuxImages::No);
+        assert_eq!(tmux_report("1  256,clipboard,sixel,sync\n", now), TmuxImages::No);
     }
 
     #[test]

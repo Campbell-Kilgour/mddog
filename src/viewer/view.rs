@@ -43,8 +43,8 @@ const SUPPORTED: &str = "Ghostty, iTerm2, Kitty, Konsole, WezTerm, or Rex";
 
 /// Why mddog won't run here, when the environment alone tells. Checked before anything goes to the terminal.
 pub fn refusal() -> Option<String> {
-    Some(match term::refused_by_env(|k| std::env::var_os(k))? {
-        term::Refused::Tmux => "mdd: mddog doesn't support tmux yet because tmux doesn't pass its images through. Run mdd outside tmux.".to_string(),
+    Some(match term::refused_by_env(|k| std::env::var_os(k), term::tmux_shows_images)? {
+        term::Refused::Tmux => format!("mdd: this tmux doesn't pass images through. mddog needs tmux 3.9 or later, built with images, running in {SUPPORTED}."),
         term::Refused::Zellij => "mdd: mddog doesn't support zellij yet because zellij 0.45 garbles scrolled images (zellij-org/zellij#5573 and #5648). Run mdd outside zellij.".to_string(),
         term::Refused::Warp => format!("mdd: mddog doesn't support Warp because Warp can't crop images, and mddog crops images to scroll them. Use {SUPPORTED}."),
     })
