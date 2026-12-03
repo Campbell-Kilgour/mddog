@@ -113,7 +113,11 @@ pub enum OpenLinks {
     Terminal,
 }
 
+/// Windows opens a link in the default browser through `url.dll`, which, unlike `explorer`, exits with 0.
 pub fn default_open_command() -> Vec<String> {
+    if cfg!(windows) {
+        return vec!["rundll32".into(), "url.dll,FileProtocolHandler".into()];
+    }
     vec![if cfg!(target_os = "macos") { "open" } else { "xdg-open" }.into()]
 }
 
@@ -405,7 +409,7 @@ pub fn get() -> &'static Config {
 
 pub fn dir() -> Option<PathBuf> {
     let xdg = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()).map(PathBuf::from);
-    xdg.or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))).map(|d| d.join("mddog"))
+    xdg.or_else(|| crate::render::media::home().map(|h| h.join(".config"))).map(|d| d.join("mddog"))
 }
 
 pub fn load() -> Result<(), String> {
@@ -565,10 +569,7 @@ pub fn save(choice: &Choice) -> Result<String, String> {
         }
     }
     let path = dir.join("config.toml");
-    let _lock = std::fs::create_dir_all(dir)
-        .and_then(|()| std::fs::File::open(dir))
-        .and_then(|f| f.lock().map(|()| f))
-        .map_err(|e| format!("Can't save the theme in {}: {}", tilde(&path), crate::error::io(&e)))?;
+    let _lock = std::fs::create_dir_all(dir).and_then(|()| lock(dir)).map_err(|e| format!("Can't save the theme in {}: {}", tilde(&path), crate::error::io(&e)))?;
     let text = match std::fs::read_to_string(&path) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -584,6 +585,18 @@ pub fn save(choice: &Choice) -> Result<String, String> {
     })
 }
 
+/// Locks the config folder, so two saves can't interleave. `replace` renames over config.toml, so a lock on
+/// config.toml itself would not outlast a save. Windows can't open a folder as a file, so there it locks a file
+/// in the folder instead.
+fn lock(dir: &Path) -> std::io::Result<std::fs::File> {
+    #[cfg(unix)]
+    let f = std::fs::File::open(dir)?;
+    #[cfg(windows)]
+    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(".lock"))?;
+    f.lock()?;
+    Ok(f)
+}
+
 fn follow(path: &Path) -> PathBuf {
     let mut target = path.to_path_buf();
     for _ in 0..40 {
@@ -595,11 +608,10 @@ fn follow(path: &Path) -> PathBuf {
 
 fn replace(path: &Path, old: &str, text: &str) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
     let target = follow(path);
     let name = target.file_name().map_or_else(Default::default, |n| n.to_string_lossy().into_owned());
     let tmp = target.with_file_name(format!(".{name}.{}", crate::tmp::nonce()));
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+    let mut f = crate::tmp::create_private(std::fs::OpenOptions::new().write(true), &tmp)?;
     let mut write = || {
         if std::fs::metadata(&target).is_ok() {
             std::fs::copy(&target, &tmp)?;
@@ -644,7 +656,7 @@ fn quote(s: &str) -> String {
 }
 
 fn tilde(path: &Path) -> String {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = crate::render::media::home();
     match home.as_deref().and_then(|h| path.strip_prefix(h).ok()) {
         Some(rest) => format!("~/{}", rest.display()),
         None => path.display().to_string(),
@@ -752,7 +764,7 @@ mod tests {
 
     #[test]
     fn open_command() {
-        assert_eq!(parse("").unwrap().open_command, [if cfg!(target_os = "macos") { "open" } else { "xdg-open" }]);
+        assert_eq!(parse("").unwrap().open_command, default_open_command());
         assert_eq!(parse("open_command = [\"ssh\", \"mac\", \"open\"]\n").unwrap().open_command, ["ssh", "mac", "open"]);
         for bad in ["open_command = []\n", "open_command = [\"\"]\n"] {
             let e = parse(bad).unwrap_err();
@@ -858,7 +870,8 @@ mod tests {
         let e = one_line("theme = \"light:github-light\"\n");
         assert!(e.starts_with("line 1: theme: expected one theme, or \"light:THEME,dark:THEME\""), "{e}");
         let e = one_line("copy_on_select = false\ntheme = \"light:github-light,dark:missing.css\"\n");
-        assert!(e.starts_with("line 2: theme: /nonexistent/missing.css: "), "{e}");
+        let missing = Path::new("/nonexistent").join("missing.css");
+        assert!(e.starts_with(&format!("line 2: theme: {}: ", missing.display())), "{e}");
     }
 
     #[test]
@@ -879,6 +892,7 @@ mod tests {
         assert_eq!(quote("C:\\a \"b\".css"), "'C:\\a \"b\".css'");
     }
 
+    #[cfg(unix)]
     #[test]
     fn replace_writes_through_a_symlink() {
         let dir = std::env::temp_dir().join(format!("mddog-replace-{}", std::process::id()));
@@ -925,6 +939,14 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    fn lock_held_elsewhere(dir: &Path) -> bool {
+        #[cfg(unix)]
+        let f = std::fs::File::open(dir).unwrap();
+        #[cfg(windows)]
+        let f = std::fs::OpenOptions::new().write(true).open(dir.join(".lock")).unwrap();
+        f.try_lock().is_err()
+    }
+
     #[test]
     fn css_in_lists_names_a_theme_can_have() {
         let dir = std::env::temp_dir().join(format!("mddog-css-in-{}", std::process::id()));
@@ -936,9 +958,8 @@ mod tests {
         std::fs::write(dir.join("d,e.css"), ":root{}").unwrap();
         std::fs::write(dir.join(" f.css"), ":root{}").unwrap();
         assert_eq!(css_in(&dir, ""), ["a.css", "b.css", "sub.css"]);
-        let held = std::fs::File::open(&dir).unwrap();
-        held.lock().unwrap();
-        assert!(std::fs::File::open(&dir).unwrap().try_lock().is_err());
+        let _held = lock(&dir).unwrap();
+        assert!(lock_held_elsewhere(&dir));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

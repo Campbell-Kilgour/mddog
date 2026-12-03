@@ -255,7 +255,7 @@ fn cache_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("MDDOG_CACHE_DIR").filter(|d| !d.is_empty()) {
         return std::path::absolute(&dir).unwrap_or_else(|_| PathBuf::from(dir));
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let home = crate::render::media::home().unwrap_or_else(std::env::temp_dir);
     if cfg!(target_os = "macos") {
         return home.join("Library/Caches/mddog");
     }
@@ -274,10 +274,9 @@ pub fn prune_disk(now: SystemTime) {
 /// the folder fits in `DISK_BYTES`. It also makes the folder and its files owner-only, so a cache an older mddog
 /// left readable to others is closed before it is read.
 fn prune(dir: &Path, now: SystemTime) {
-    use std::os::unix::fs::PermissionsExt;
-    let owner_only = |p: &Path, mode| std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode));
+    use crate::tmp::set_mode;
     if std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir() && crate::tmp::mine(&m)) {
-        let _ = owner_only(dir, 0o700);
+        let _ = set_mode(dir, 0o700);
     }
     let mut files: Vec<_> = std::fs::read_dir(dir)
         .into_iter()
@@ -285,7 +284,7 @@ fn prune(dir: &Path, now: SystemTime) {
         .flatten()
         .filter_map(|e| {
             let meta = std::fs::symlink_metadata(e.path()).ok().filter(|m| m.is_file() && crate::tmp::mine(m))?;
-            let _ = owner_only(&e.path(), 0o600);
+            let _ = set_mode(&e.path(), 0o600);
             Some((meta.modified().ok()?, meta.len(), e.path()))
         })
         .collect();
@@ -335,10 +334,9 @@ fn write_disk(dir: &Path, e: &Entry, keep: Duration) {
     let head = serde_json::json!({ "url": e.url, "mime": e.mime, "until": epoch() + keep.as_secs() });
     // Owner-only: the header holds the full URL, which can carry a signed token.
     let write = || -> std::io::Result<()> {
-        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+        crate::tmp::create_private_dir(dir)?;
+        crate::tmp::set_mode(dir, 0o700)?;
+        let mut f = crate::tmp::create_private(std::fs::OpenOptions::new().write(true), &tmp)?;
         std::io::Write::write_all(&mut f, format!("{head}\n").as_bytes())?;
         std::io::Write::write_all(&mut f, &e.body)?;
         std::fs::rename(&tmp, &path)
@@ -422,6 +420,7 @@ fn fetch_in(agent: &ureq::Agent, url: &str, stop: &AtomicBool, disk: Option<Path
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn remote_cache_drops_expired_then_oldest() {
         let d = std::env::temp_dir().join(format!("mddog-prune-{}", std::process::id()));
@@ -458,6 +457,7 @@ mod tests {
         assert!(!private_name("img.shields.io"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn disk_cache_round_trip() {
         let dir = std::env::temp_dir().join(format!("mddog-remote-test-{}", std::process::id()));

@@ -1,4 +1,6 @@
 #![allow(clippy::unwrap_used, reason = "a failed step should fail the test")]
+// Drives mdd in a Unix pty, with fork, job control and signals.
+#![cfg(unix)]
 
 use std::io::{Read, Write};
 use std::os::fd::{FromRawFd, OwnedFd};

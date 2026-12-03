@@ -13,11 +13,19 @@ fn png_size(path: &str) -> (u32, u32) {
     (u32::from_be_bytes(b[16..20].try_into().unwrap()), u32::from_be_bytes(b[20..24].try_into().unwrap()))
 }
 
+#[cfg(unix)]
 fn term(pid: i32) {
     // SAFETY: kill takes plain integers and touches no memory.
     unsafe { libc::kill(pid, libc::SIGTERM) };
 }
 
+/// Windows has no SIGTERM to send another console program, so the test ends it outright.
+#[cfg(windows)]
+fn term(pid: i32) {
+    Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).stdout(Stdio::null()).status().unwrap();
+}
+
+#[cfg(unix)]
 #[test]
 fn tiles_follow_the_file() {
     let dir = std::env::temp_dir().join(format!("mddog-tiles-test-{}", std::process::id()));

@@ -4,11 +4,12 @@ use cosmic_text::{Attrs, Buffer, CacheKeyFlags, Family, FeatureTag, FontFeatures
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-const SANS_FONTS: &[&str] = &["Adwaita Sans", "Inter", "Cantarell", "Noto Sans", "DejaVu Sans", "Liberation Sans", "Ubuntu"];
-const MONO_FONTS: &[&str] = &["Adwaita Mono", "Noto Sans Mono", "DejaVu Sans Mono", "Liberation Mono", "Ubuntu Mono"];
-const SERIF_FONTS: &[&str] = &["Noto Serif", "DejaVu Serif", "Liberation Serif"];
+// Windows has no fontconfig, so its own fonts, last in each list, stand in for the families `fc-match` answers.
+const SANS_FONTS: &[&str] = &["Adwaita Sans", "Inter", "Cantarell", "Noto Sans", "DejaVu Sans", "Liberation Sans", "Ubuntu", "Segoe UI"];
+const MONO_FONTS: &[&str] = &["Adwaita Mono", "Noto Sans Mono", "DejaVu Sans Mono", "Liberation Mono", "Ubuntu Mono", "Cascadia Mono", "Consolas"];
+const SERIF_FONTS: &[&str] = &["Noto Serif", "DejaVu Serif", "Liberation Serif", "Times New Roman"];
 const MATH_FONTS: &[&str] = &["STIX Two Text", "STIXGeneral", "STIX Two Math", "Latin Modern Roman", "DejaVu Serif"];
-const EMOJI_FONTS: &[&str] = &["Noto Color Emoji", "Twemoji", "JoyPixels"];
+const EMOJI_FONTS: &[&str] = &["Noto Color Emoji", "Twemoji", "JoyPixels", "Segoe UI Emoji"];
 
 struct System {
     locale: String,
@@ -381,11 +382,14 @@ mod tests {
 
     const EMOJI: [&str; 7] = ["✅", "👨‍👩‍👧", "🇦🇺", "❤️", "1️⃣", "🚀", "👩‍❤️‍👨"];
 
+    #[cfg(target_os = "linux")]
     fn families(f: &mut Fonts, k: FontKey, s: &str) -> Vec<String> {
         let ids: Vec<_> = f.line(k, s).glyphs.iter().map(|g| g.font_id).collect();
         ids.into_iter().map(|id| f.fs.db().face(id).and_then(|face| face.families.first()).map_or_else(String::new, |(n, _)| n.clone())).collect()
     }
 
+    // Measures Noto Color Emoji and DejaVu, the Linux fonts. Windows has Segoe UI Emoji, whose sizes differ.
+    #[cfg(target_os = "linux")]
     #[test]
     fn emoji_presentation_takes_the_emoji_font() {
         let mut f = Fonts::new();
@@ -401,6 +405,8 @@ mod tests {
         assert!(families(&mut f, k, "\u{2764}").iter().all(|n| !n.to_ascii_lowercase().contains("emoji")), "a heart with no U+FE0F is text, as in Chrome");
     }
 
+    // Measures Noto Color Emoji and DejaVu, the Linux fonts. Windows has Segoe UI Emoji, whose sizes differ.
+    #[cfg(target_os = "linux")]
     #[test]
     fn emoji_are_as_wide_as_chrome_makes_them() {
         for scale in [1.0f32, 1.5, 2.0] {
@@ -416,6 +422,8 @@ mod tests {
         }
     }
 
+    // Measures Noto Color Emoji and DejaVu, the Linux fonts. Windows has Segoe UI Emoji, whose sizes differ.
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_emoji_font_is_known_by_its_color_glyphs() {
         let db = &system().db;
@@ -426,6 +434,8 @@ mod tests {
         assert_eq!(emoji_family(db, None).as_deref(), Some("Noto Color Emoji"));
     }
 
+    // Measures Noto Color Emoji and DejaVu, the Linux fonts. Windows has Segoe UI Emoji, whose sizes differ.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_new_scale_rounds_emoji_again() {
         let mut f = Fonts::new();

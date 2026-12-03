@@ -216,7 +216,7 @@ fn fail(msg: &str) -> ! {
 
 fn fit(msg: &str) -> String {
     if std::io::stderr().is_terminal() {
-        return term::wrap(msg, usize::from(term::size_of(2).cols));
+        return term::wrap(msg, usize::from(term::size_of(std::io::stderr()).cols));
     }
     msg.to_string()
 }

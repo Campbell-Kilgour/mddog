@@ -1,5 +1,4 @@
 //! Which links the viewer follows, and opening one outside it.
-use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -86,8 +85,17 @@ pub fn argv(cmd: &[String], url: &str) -> Vec<String> {
     out
 }
 
+#[cfg(unix)]
 fn on_path(name: &str, path: &std::ffi::OsStr) -> bool {
     std::env::split_paths(path).any(|d| std::fs::metadata(d.join(name)).is_ok_and(|m| m.is_file() && std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0))
+}
+
+/// Windows runs a file by its extension: `name` as given, or with one from `PATHEXT`, such as `.exe`.
+#[cfg(windows)]
+fn on_path(name: &str, path: &std::ffi::OsStr) -> bool {
+    let exts = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    let names: Vec<String> = std::iter::once(name.to_string()).chain(exts.split(';').filter(|e| !e.is_empty()).map(|e| format!("{name}{e}"))).collect();
+    std::env::split_paths(path).any(|d| names.iter().any(|n| std::fs::metadata(d.join(n)).is_ok_and(|m| m.is_file())))
 }
 
 /// Whether web and mail links are left to the terminal, through OSC 8, by `open_links`.
@@ -157,7 +165,7 @@ pub fn open(url: String, failed: impl FnOnce(String) + Send + 'static) -> Result
     let capture = *cmd != crate::config::default_open_command();
     let argv = argv(cmd, &url);
     let prog = &argv[0];
-    if !prog.contains('/') && !std::env::var_os("PATH").is_some_and(|p| on_path(prog, &p)) {
+    if !prog.contains(['/', std::path::MAIN_SEPARATOR]) && !std::env::var_os("PATH").is_some_and(|p| on_path(prog, &p)) {
         return Err(format!("{prog} is not installed"));
     }
     std::thread::spawn(move || {
@@ -183,7 +191,13 @@ fn run_for(argv: &[String], limit: std::time::Duration, capture: bool) -> Result
         Some(f) => Stdio::from(f.try_clone().map_err(io)?),
         None => Stdio::null(),
     };
-    let mut child = Command::new(prog).args(&argv[1..]).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(err_out).spawn().map_err(io)?;
+    let mut command = Command::new(prog);
+    // Its own process group, so a Ctrl-C at the terminal doesn't reach it.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, windows_sys::Win32::System::Threading::CREATE_NEW_PROCESS_GROUP);
+    let mut child = command.args(&argv[1..]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(err_out).spawn().map_err(io)?;
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = tx.send(child.wait());
@@ -204,10 +218,21 @@ fn run_for(argv: &[String], limit: std::time::Duration, capture: bool) -> Result
     }
     match String::from_utf8_lossy(&tail).lines().map(str::trim).rfind(|l| !l.is_empty()) {
         Some(line) => Err(format!("{prog} failed: {line}")),
-        None => match (status.code(), status.signal()) {
+        None => match (status.code(), signal(status)) {
             (None, Some(sig)) => Err(format!("{prog} was stopped by signal {sig}")),
             (code, _) => Err(format!("{prog} exited with {}", code.unwrap_or(-1))),
         },
+    }
+}
+
+/// The signal that ended a program. Windows programs always end with a code.
+fn signal(status: std::process::ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    return std::os::unix::process::ExitStatusExt::signal(&status);
+    #[cfg(windows)]
+    {
+        let _ = status;
+        None
     }
 }
 
@@ -248,12 +273,14 @@ mod tests {
         assert_eq!(default_click("", Some(true)), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failed_open_says_why() {
         assert_eq!(run(&["true".to_string()], true), Ok(()));
         assert_eq!(run(&["false".to_string()], false), Err("false exited with 1".into()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_opener_must_be_an_executable_on_path() {
         let dir = std::env::temp_dir().join(format!("mddog-opener-{}", std::process::id()));
@@ -267,6 +294,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_command_past_the_limit_is_left_running() {
         let dir = std::env::temp_dir().join(format!("mddog-open-left-{}", std::process::id()));
@@ -282,12 +310,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failure_after_the_limit_is_not_reported() {
         let argv = ["sh", "-c", "sleep 0.4; exit 3"].map(String::from);
         assert_eq!(run_for(&argv, std::time::Duration::from_millis(200), true), Ok(()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_a_custom_command_has_its_errors_captured() {
         let argv = ["sh", "-c", "[ -f /dev/fd/2 ] && exit 7; exit 0"].map(String::from);
@@ -296,12 +326,14 @@ mod tests {
         assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), true), Ok(()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_open_command_leads_its_own_process_group() {
         let argv = ["sh", "-c", "[ \"$(ps -o pgid= -p $$ | tr -d ' ')\" = \"$$\" ] || exit 7"].map(String::from);
         assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), true), Ok(()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_noisy_failed_open_command_reports_its_last_line() {
         let script = "head -c 300000 /dev/zero | tr '\\0' x >&2; echo >&2; echo 'last line' >&2; exit 1";
@@ -309,6 +341,7 @@ mod tests {
         assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), true), Err("sh failed: last line".into()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failure_is_reported_while_a_child_still_runs() {
         let argv = ["sh", "-c", "sleep 3 & exit 3"].map(String::from);
@@ -317,6 +350,7 @@ mod tests {
         assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failure_keeps_its_error_while_a_child_still_runs() {
         let argv = ["sh", "-c", "echo boom >&2; sleep 3 & exit 3"].map(String::from);
@@ -325,18 +359,21 @@ mod tests {
         assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_open_command_writes_its_errors_where_a_quit_cannot_break_them() {
         let argv = ["sh", "-c", "[ -p /dev/fd/2 ] && exit 7; exit 0"].map(String::from);
         assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), true), Ok(()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_open_command_killed_by_a_signal_says_so() {
         let argv = ["sh", "-c", "kill -TERM $$"].map(String::from);
         assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), true), Err("sh was stopped by signal 15".into()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failed_open_command_says_why() {
         let cmd = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -408,6 +445,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_folder_link_opens_its_readme() {
         let dir = std::env::temp_dir().join(format!("mddog-dir-{}", std::process::id()));
