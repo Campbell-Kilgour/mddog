@@ -1,6 +1,5 @@
 use std::fs::File;
 use std::io::Write;
-use std::os::fd::{AsRawFd, BorrowedFd};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
@@ -103,7 +102,8 @@ pub struct Loader {
 }
 
 impl Loader {
-    pub fn start(fd: i32, name: &str, shown: appearance::Shown) -> Loader {
+    /// Draws the skeleton through `out`, a second handle to the terminal's output, until `finish`.
+    pub fn start(out: std::io::Result<File>, name: &str, shown: appearance::Shown) -> Loader {
         let shared = Arc::new(Shared { stop: AtomicBool::new(false), drawn: Mutex::new(Shown::No), tune: Mutex::new(Tune::default()), shown: Mutex::new(shown) });
         let s = shared.clone();
         let name = term::printable(name);
@@ -112,15 +112,12 @@ impl Loader {
             while !s.stop.load(Ordering::Acquire) && Instant::now() < shown {
                 std::thread::park_timeout(shown.saturating_duration_since(Instant::now()));
             }
-            // SAFETY: the viewer keeps the tty fd open while a Loader runs, and only the clone outlives this line.
-            let Ok(fd) = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned() else { return };
-            let mut out = File::from(fd);
-            let fd = out.as_raw_fd();
+            let Ok(mut out) = out else { return };
             // A terminal it can't draw in yet waits, so the minimum time starts at a visible frame.
             let rex = term::rex_by_env();
             let mut last = None;
             for i in 0.. {
-                let size = term::size_of(fd);
+                let size = term::size_of(&out);
                 if !drawable(size, rex) {
                     if s.stop.load(Ordering::Acquire) {
                         break;

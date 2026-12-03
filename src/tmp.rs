@@ -1,7 +1,8 @@
 //! mddog's private temp files: their names, which hold the pid of the run that made them, and how they are
 //! written.
 use std::io::{self, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+#[cfg(unix)]
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -36,14 +37,43 @@ pub fn nonce() -> u64 {
 pub fn unnamed() -> io::Result<std::fs::File> {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let path = temp_path("mddog-open-", &format!("-{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
-    let file = std::fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(&path)?;
+    let file = create_private(std::fs::OpenOptions::new().read(true).write(true), &path)?;
     std::fs::remove_file(&path)?;
     Ok(file)
 }
 
 pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
     let _ = std::fs::remove_file(path);
-    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?.write_all(data)
+    create_private(std::fs::OpenOptions::new().write(true), path)?.write_all(data)
+}
+
+/// Creates a new file at `path` with `options`, readable only by its owner on Unix. Windows has no mode bits:
+/// the files mddog makes sit under the user's own temp, cache or config folder, which other users can't read.
+pub fn create_private(options: &mut std::fs::OpenOptions, path: &Path) -> io::Result<std::fs::File> {
+    options.create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    options.open(path)
+}
+
+/// Creates `dir` and its missing parents, owner-only on Unix (see `create_private` for Windows).
+pub fn create_private_dir(dir: &Path) -> io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder.create(dir)
+}
+
+/// Sets an existing file or folder's Unix mode, such as `0o600`. Does nothing on Windows.
+pub fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
+    #[cfg(windows)]
+    {
+        let _ = (path, mode);
+        Ok(())
+    }
 }
 
 /// The pid that owns a temp entry, from its name. Only names mddog itself makes match.
@@ -63,9 +93,17 @@ fn pid_nonce(s: &str) -> Option<i32> {
     (hex && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then(|| n.parse().ok()).flatten()
 }
 
+/// Whether the current user owns the file. On Windows every file mddog checks is under the user's own temp or
+/// cache folder, so it counts as theirs.
 pub fn mine(meta: &std::fs::Metadata) -> bool {
+    #[cfg(unix)]
     // SAFETY: getuid takes no arguments, cannot fail, and touches no memory.
-    meta.uid() == unsafe { libc::getuid() }
+    return meta.uid() == unsafe { libc::getuid() };
+    #[cfg(windows)]
+    {
+        let _ = meta;
+        true
+    }
 }
 
 #[cfg(test)]

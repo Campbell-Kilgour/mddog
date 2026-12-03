@@ -1,16 +1,30 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+const DEFAULT_EDITOR: &str = if cfg!(windows) { "notepad" } else { "vi" };
+
 fn resolve(editor: Option<&str>) -> &str {
-    editor.map(str::trim).filter(|e| !e.is_empty()).unwrap_or("vi")
+    editor.map(str::trim).filter(|e| !e.is_empty()).unwrap_or(DEFAULT_EDITOR)
 }
 
+/// The editor command for `file`. A relative path starts with `./`, so a name such as `-R.md` can't read as an option.
 pub fn command(editor: Option<&str>, file: &Path) -> Command {
     let editor = resolve(editor);
     let file = if file.is_relative() { Path::new(".").join(file) } else { file.to_path_buf() };
-    let mut c = Command::new("/bin/sh");
-    c.arg("-c").arg(format!("{editor} \"$1\"")).arg("sh").arg(file);
-    c
+    #[cfg(unix)]
+    {
+        let mut c = Command::new("/bin/sh");
+        c.arg("-c").arg(format!("{editor} \"$1\"")).arg("sh").arg(file);
+        c
+    }
+    // Windows has no `sh`: the editor's words run as a program and its arguments, with the file last.
+    #[cfg(windows)]
+    {
+        let mut words = editor.split_whitespace();
+        let mut c = Command::new(words.next().unwrap_or(DEFAULT_EDITOR));
+        c.args(words).arg(file);
+        c
+    }
 }
 
 pub fn run(file: &Path) -> Result<(), String> {
@@ -18,7 +32,7 @@ pub fn run(file: &Path) -> Result<(), String> {
     let line = resolve(editor.as_deref());
     let name = line.split_whitespace().next().and_then(|p| Path::new(p).file_name()).map_or_else(|| line.to_string(), |n| n.to_string_lossy().into_owned());
     let mut c = command(Some(line), file);
-    let tty = |w: bool| std::fs::OpenOptions::new().read(!w).write(w).open("/dev/tty").map(Stdio::from).unwrap_or_else(|_| Stdio::inherit());
+    let tty = |w: bool| std::fs::OpenOptions::new().read(!w).write(w).open(if w { crate::term::TTY_OUT } else { crate::term::TTY_IN }).map(Stdio::from).unwrap_or_else(|_| Stdio::inherit());
     c.stdin(tty(false)).stdout(tty(true)).stderr(tty(true));
     match c.status() {
         Ok(s) if s.success() => Ok(()),
@@ -28,7 +42,8 @@ pub fn run(file: &Path) -> Result<(), String> {
     }
 }
 
-#[cfg(test)]
+// The editor runs through `sh` only on Unix.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

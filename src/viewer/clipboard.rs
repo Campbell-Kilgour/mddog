@@ -89,6 +89,8 @@ mod tests {
         assert!(desktop_helpers(false, true)[0].contains(&"clipboard"), "xclip's default is the primary selection");
     }
 
+    // The helpers here are Unix commands.
+    #[cfg(unix)]
     #[test]
     fn a_failing_or_missing_command_falls_through_to_the_next() {
         let dir = std::env::temp_dir().join(format!("mddog-clip-{}", std::process::id()));

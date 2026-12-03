@@ -139,7 +139,8 @@ mod tests {
         assert_eq!(program(Some(OsStr::new("mdd"))), "mdd");
         assert_eq!(program(None), "mdd");
         let cwd = std::env::current_dir().unwrap();
-        assert_eq!(program(Some(OsStr::new("./target/debug/mdd"))), cwd.join("target/debug/mdd").to_str().unwrap());
+        assert_eq!(program(Some(OsStr::new("./target/debug/mdd"))), cwd.join("target").join("debug").join("mdd").to_str().unwrap());
+        #[cfg(unix)]
         assert_eq!(program(Some(OsStr::new("/opt/homebrew/bin/mdd"))), "/opt/homebrew/bin/mdd");
     }
 
@@ -160,6 +161,8 @@ mod tests {
         assert_eq!(p("proj/../notes.md"), Some(dir.join("notes.md")));
         assert_eq!(p("./proj/./a/./b.md"), Some(dir.join("proj/a/b.md")));
         assert_eq!(p("proj/a/../../proj"), Some(dir.join("proj")));
+        // Windows drops `..` with the folder before it before it looks on disk, so a missing folder doesn't matter.
+        #[cfg(unix)]
         assert_eq!(p("missing/../notes.md"), None);
         assert_eq!(p("gone.md"), None);
         let cwd = std::env::current_dir().unwrap();
@@ -167,6 +170,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     #[test]
     fn dot_dot_after_a_symlink_resolves_it() {
         let dir = scratch("link-dots");
@@ -183,6 +187,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_program_name_that_is_not_utf8_is_mdd() {
         use std::os::unix::ffi::OsStrExt;

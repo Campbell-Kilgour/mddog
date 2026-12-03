@@ -883,7 +883,8 @@ mod tests {
         }
         let mut got: Vec<&str> = p.items.iter().map(|i| i.rel.as_str()).collect();
         got.sort_unstable();
-        assert_eq!(got, ["a.md", "b.MD", "c.markdown", "sub/g.md"]);
+        let nested = format!("sub{}g.md", std::path::MAIN_SEPARATOR);
+        assert_eq!(got, ["a.md", "b.MD", "c.markdown", nested.as_str()]);
         assert!(p.items.iter().all(|i| i.title == "T"));
         std::fs::remove_dir_all(&dir).unwrap();
     }

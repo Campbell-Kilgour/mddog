@@ -36,10 +36,11 @@ pub fn run(file: PathBuf, cols: u16, webp: bool) -> i32 {
         return 1;
     }
     let dir = crate::tmp::tiles_dir();
-    if let Err(e) = std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&dir) {
+    if let Err(e) = crate::tmp::create_private_dir(&dir) {
         eprintln!("mdd: can't make {}: {}", dir.display(), crate::error::io(&e));
         return 1;
     }
+    #[cfg(unix)]
     if let Ok(mut signals) = signal_hook::iterator::Signals::new([libc::SIGTERM, libc::SIGINT, libc::SIGHUP]) {
         let dir = dir.clone();
         std::thread::spawn(move || {
@@ -47,6 +48,14 @@ pub fn run(file: PathBuf, cols: u16, webp: bool) -> i32 {
                 let _ = std::fs::remove_dir_all(&dir);
                 std::process::exit(0);
             }
+        });
+    }
+    #[cfg(windows)]
+    {
+        let dir = dir.clone();
+        term::on_console_event(move |_| {
+            let _ = std::fs::remove_dir_all(&dir);
+            std::process::exit(0);
         });
     }
     let (tx, rx) = mpsc::channel();
@@ -94,8 +103,8 @@ fn encoded(h: Option<ScopedJoinHandle<Result<(), String>>>) -> Result<(), String
 }
 
 fn cell_size(scale: f64) -> Option<(u32, u32)> {
-    let tty = std::fs::File::open("/dev/tty").ok()?;
-    term::size_of(std::os::fd::AsRawFd::as_raw_fd(&tty)).cell_px(scale)
+    let tty = std::fs::File::open(term::TTY_OUT).ok()?;
+    term::size_of(&tty).cell_px(scale)
 }
 
 struct Renderer {

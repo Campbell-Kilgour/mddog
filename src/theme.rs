@@ -253,9 +253,18 @@ pub fn file(path: &Path) -> Result<Theme, String> {
 
 fn read_small(path: &Path) -> Result<String, String> {
     use std::io::Read;
-    use std::os::unix::fs::OpenOptionsExt;
     let io = |e: std::io::Error| crate::error::io(&e);
-    let f = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path).map_err(io)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    // Non-blocking, so a FIFO named as a theme can't hang the open. Windows folders hold no FIFOs.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+    // Windows refuses to open a folder as a file, with "permission denied", so it is checked first.
+    #[cfg(windows)]
+    if std::fs::metadata(path).is_ok_and(|m| m.is_dir()) {
+        return Err("not a file".into());
+    }
+    let f = options.open(path).map_err(io)?;
     if !f.metadata().map_err(io)?.is_file() {
         return Err("not a file".into());
     }
@@ -561,9 +570,12 @@ mod tests {
         std::fs::write(dir.join("c20.css"), ":root{color-scheme:dark}").unwrap();
         assert!(file(&dir.join("c0.css")).unwrap_err().ends_with("the chain of base themes is longer than 16"));
         assert!(file(&dir.join("c5.css")).is_ok());
-        let fifo = dir.join("fifo.css");
-        assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
-        assert_eq!(file(&fifo).unwrap_err(), format!("{}: not a file", fifo.display()));
+        #[cfg(unix)]
+        {
+            let fifo = dir.join("fifo.css");
+            assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+            assert_eq!(file(&fifo).unwrap_err(), format!("{}: not a file", fifo.display()));
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
