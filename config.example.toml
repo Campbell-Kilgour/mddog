@@ -49,6 +49,8 @@ max_width = 100
 # and that a relative link opens in mddog. This is the full list. Write each one without the dot.
 # mdd FILE opens any text file, whatever its extension.
 extensions = ["md", "markdown"]
+# true also lists the files .gitignore leaves out. Hidden files, and those an .ignore file leaves out, stay unlisted.
+show_gitignored = false
 
 # The file list (Ctrl-p) shows the top of the selected file next to the list. Ctrl-t hides or shows it until you quit.
 [file_list.preview]

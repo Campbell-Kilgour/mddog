@@ -204,14 +204,15 @@ fn read_item(root: &Path, path: PathBuf) -> Option<Item> {
     Some(Item { title: title(&String::from_utf8_lossy(&head)), rel, mtime: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), path })
 }
 
-/// Lists the Markdown files under `root` on a thread, skipping hidden and gitignored ones, and
-/// sends them in batches. Each batch also wakes the event loop. It stops once `stop` is set.
-fn walk(root: PathBuf, tx: Sender<(Vec<Item>, bool)>, wake: Sender<Event>, stop: Arc<AtomicBool>) {
+/// Lists the Markdown files under `root` on a thread, skipping hidden ones and, unless `show_gitignored`,
+/// gitignored ones, and sends them in batches. Each batch also wakes the event loop. It stops once `stop` is set.
+fn walk(root: PathBuf, show_gitignored: bool, tx: Sender<(Vec<Item>, bool)>, wake: Sender<Event>, stop: Arc<AtomicBool>) {
     std::thread::spawn(move || {
         let mut batch = Vec::new();
         let mut sent = Instant::now();
         let mut count = 0;
-        let walker = ignore::WalkBuilder::new(&root).require_git(false).build();
+        let git = !show_gitignored;
+        let walker = ignore::WalkBuilder::new(&root).require_git(false).git_ignore(git).git_global(git).git_exclude(git).build();
         for e in walker.flatten() {
             if count >= CAP || stop.load(Ordering::Relaxed) {
                 break;
@@ -425,7 +426,7 @@ impl Picker {
         self.pressed = false;
         self.stop.store(true, Ordering::Relaxed);
         self.stop = Arc::default();
-        walk(self.root.clone(), tx, wake, self.stop.clone());
+        walk(self.root.clone(), crate::config::get().file_list.show_gitignored, tx, wake, self.stop.clone());
     }
 
     /// Waits up to `limit` for the walker's first batch, so a small folder shows whole at once.
@@ -862,6 +863,32 @@ mod tests {
         assert!(!p.follow(&dir.join("notes"), &dir));
         assert!(p.follow(&dir.join("b/docs"), &dir));
         assert_eq!(p.root, dir.join("b"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn show_gitignored_lists_gitignored_files_but_not_hidden_ones() {
+        let dir = std::env::temp_dir().join(format!("mddog-walk-gitignored-{}", std::process::id()));
+        for f in ["a.md", ".hidden/b.md", "ignored/c.md", "left-out/d.md"] {
+            let p = dir.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "# T\n").unwrap();
+        }
+        std::fs::write(dir.join(".gitignore"), "ignored/\n").unwrap();
+        std::fs::write(dir.join(".ignore"), "left-out/\n").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let (wake, _w) = mpsc::channel();
+        walk(dir.clone(), true, tx, wake, Arc::default());
+        let mut got = Vec::new();
+        while let Ok((items, done)) = rx.recv_timeout(Duration::from_secs(5)) {
+            got.extend(items.into_iter().map(|i| i.rel));
+            if done {
+                break;
+            }
+        }
+        got.sort_unstable();
+        let ignored = format!("ignored{}c.md", std::path::MAIN_SEPARATOR);
+        assert_eq!(got, ["a.md", ignored.as_str()]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

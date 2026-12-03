@@ -20,6 +20,7 @@ max_width = 100
 
 [file_list]
 extensions = ["md", "markdown"]
+show_gitignored = false
 
 [file_list.preview]
 position = "right"
@@ -153,6 +154,17 @@ The value must be 20 or more. To turn the cap off, set a value wider than any wi
 [file_list]
 extensions = ["md", "markdown", "qmd"]
 ```
+
+## File list gitignored files
+
+The [file list](/docs/file-list) leaves out the files `.gitignore`, `.git/info/exclude` and your global git excludes leave out. Set `file_list.show_gitignored` to list them too:
+
+```toml title="~/.config/mddog/config.toml"
+[file_list]
+show_gitignored = true
+```
+
+Hidden files, and the files an `.ignore` file leaves out, stay unlisted. Folders such as `node_modules` can then fill the list, which stops at 10,000 files.
 
 ## File list preview
 
