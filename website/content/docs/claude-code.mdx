@@ -39,5 +39,6 @@ You can open a file yourself, or ask Claude to show you one. The pane works in t
 ## Limitations
 
 - Unlike `mdd` in the terminal, the pane doesn't let you click links or select text
-- Claude Code shows images only in terminals it knows, such as Ghostty, iTerm2, kitty, and WezTerm. In other terminals, such as Rex, start Claude Code with `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1 claude` as a workaround
+- Claude Code shows images only in terminals it knows, such as Ghostty, iTerm2, and kitty. In other terminals, such as Rex, start Claude Code with `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1 claude` as a workaround
+- WezTerm supports mddog TUI but not the Claude Code pane because WezTerm can't draw the image placeholders Claude Code uses, even with the workaround
 - In the Claude Code desktop app, if `/mddog` is the first message of a new session, you may see the error `/mddog isn't a command here`. This happens because the app checks the first message before the plugin has registered `/mddog`
