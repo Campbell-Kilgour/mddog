@@ -331,7 +331,6 @@ mod tests {
         assert_eq!(&shm[..], b"abcd");
     }
 
-    #[cfg(unix)]
     #[test]
     fn direct_sends_png() {
         let rgba: Vec<u8> = (0..3 * 2 * 4).map(|i| i as u8 * 10).collect();
@@ -340,7 +339,9 @@ mod tests {
         let name = shm.name.clone();
         let mut out = Vec::new();
         assert_eq!(transmit(&mut out, Medium::Direct, 7, 3, 2, shm, 0), Medium::Direct);
+        #[cfg(unix)]
         assert!(Shm::open(&name).is_none(), "an object that was not handed off is unlinked");
+        let _ = name;
         let out = String::from_utf8(out).unwrap();
         let payload = out.strip_prefix("\x1b_Ga=t,f=100,t=d,i=7,q=2,m=0;").and_then(|p| p.strip_suffix("\x1b\\")).unwrap();
         let mut reader = png::Decoder::new(std::io::Cursor::new(unbase64(payload))).read_info().unwrap();

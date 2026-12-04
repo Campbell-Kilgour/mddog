@@ -420,7 +420,6 @@ fn fetch_in(agent: &ureq::Agent, url: &str, stop: &AtomicBool, disk: Option<Path
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn remote_cache_drops_expired_then_oldest() {
         let d = std::env::temp_dir().join(format!("mddog-prune-{}", std::process::id()));
@@ -430,14 +429,17 @@ mod tests {
         let files = [("expired", 2 * 3600, &b"x"[..]), ("oldest", 120, &big[..]), ("older", 60, &big[..]), ("newest", 0, &big[..])];
         for (name, age, body) in files {
             std::fs::write(d.join(name), body).unwrap();
-            std::fs::File::open(d.join(name)).unwrap().set_modified(SystemTime::now() - Duration::from_secs(age)).unwrap();
+            std::fs::OpenOptions::new().write(true).open(d.join(name)).unwrap().set_modified(SystemTime::now() - Duration::from_secs(age)).unwrap();
         }
         prune(&d, SystemTime::now());
         let left: Vec<_> = files.iter().map(|f| f.0).filter(|n| d.join(n).exists()).collect();
         assert_eq!(left, ["older", "newest"]);
-        use std::os::unix::fs::PermissionsExt;
-        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!((mode(&d), mode(&d.join("newest"))), (0o700, 0o600), "an older, readable cache is closed");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!((mode(&d), mode(&d.join("newest"))), (0o700, 0o600), "an older, readable cache is closed");
+        }
         std::fs::remove_dir_all(&d).unwrap();
     }
     use std::io::{BufRead, BufReader, Write};
@@ -457,7 +459,6 @@ mod tests {
         assert!(!private_name("img.shields.io"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn disk_cache_round_trip() {
         let dir = std::env::temp_dir().join(format!("mddog-remote-test-{}", std::process::id()));
@@ -465,9 +466,12 @@ mod tests {
         write_disk(&dir, &e, Duration::from_secs(60));
         let back = read_disk(&dir, "https://x.test/a.png").unwrap();
         assert_eq!((back.mime.as_str(), back.body.as_slice()), ("image/png", &b"PNG"[..]));
-        use std::os::unix::fs::PermissionsExt;
-        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!((mode(&dir), mode(&disk_path(&dir, &e.url))), (0o700, 0o600));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!((mode(&dir), mode(&disk_path(&dir, &e.url))), (0o700, 0o600));
+        }
         assert!(read_disk(&dir, "https://x.test/b.png").is_none());
         write_disk(&dir, &e, Duration::ZERO);
         assert!(read_disk(&dir, "https://x.test/a.png").is_none(), "expired");

@@ -445,7 +445,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_folder_link_opens_its_readme() {
         let dir = std::env::temp_dir().join(format!("mddog-dir-{}", std::process::id()));
@@ -463,11 +462,15 @@ mod tests {
         assert_eq!(follow("/", &dir.join("docs")), Follow::Refuse(format!("No README in {}", dir.file_name().unwrap().to_string_lossy())));
         assert_eq!(follow("empty/", &dir), Follow::Refuse("No README in empty".into()));
         assert_eq!(follow("gone/", &dir), Follow::Refuse("Can't open gone/: no such file in this repo".into()));
-        std::fs::create_dir_all(dir.join("out")).unwrap();
-        std::os::unix::fs::symlink("/etc/hosts", dir.join("out/README.md")).unwrap();
-        assert_eq!(follow("out/", &dir), Follow::Refuse("No README in out".into()));
-        std::fs::write(dir.join("out/readme.markdown"), "").unwrap();
-        assert_eq!(follow("out/", &dir), Follow::Show(dir.join("out/readme.markdown"), None));
+        // Making a symlink on Windows needs Developer Mode or admin rights.
+        #[cfg(unix)]
+        {
+            std::fs::create_dir_all(dir.join("out")).unwrap();
+            std::os::unix::fs::symlink("/etc/hosts", dir.join("out/README.md")).unwrap();
+            assert_eq!(follow("out/", &dir), Follow::Refuse("No README in out".into()));
+            std::fs::write(dir.join("out/readme.markdown"), "").unwrap();
+            assert_eq!(follow("out/", &dir), Follow::Show(dir.join("out/readme.markdown"), None));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

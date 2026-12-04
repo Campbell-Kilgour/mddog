@@ -25,7 +25,6 @@ fn term(pid: i32) {
     Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).stdout(Stdio::null()).status().unwrap();
 }
 
-#[cfg(unix)]
 #[test]
 fn tiles_follow_the_file() {
     let dir = std::env::temp_dir().join(format!("mddog-tiles-test-{}", std::process::id()));
@@ -57,11 +56,16 @@ fn tiles_follow_the_file() {
     let third = next();
     assert_ne!(second["tiles"][0]["file"], third["tiles"][0]["file"]);
     let tiles_dir = std::path::Path::new(third["tiles"][0]["file"].as_str().unwrap()).parent().unwrap().to_path_buf();
+    #[cfg(unix)]
     assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&tiles_dir).unwrap().permissions()) & 0o777, 0o700);
     term(child.id() as i32);
     child.wait().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
+    // taskkill /F skips mdd's cleanup, so on Windows the folder stays until sweep removes it.
+    #[cfg(unix)]
     assert!(!tiles_dir.exists(), "the tiles folder outlived the process");
+    #[cfg(windows)]
+    let _ = std::fs::remove_dir_all(&tiles_dir);
 }
 
 #[test]
