@@ -105,4 +105,24 @@ mod tests {
         assert_eq!(first_that_copies(&[missing, failing], "x"), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    // `more` copies its input to the file and ends it with a newline. The file's path has no space, so `cmd` reads
+    // it without the quotes Rust would escape in a way `cmd` doesn't read.
+    #[cfg(windows)]
+    #[test]
+    fn a_failing_or_missing_command_falls_through_to_the_next() {
+        let dir = std::env::temp_dir().join(format!("mddog-clip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("got");
+        let sink = out.to_string_lossy().into_owned();
+        assert!(!sink.contains(' '), "this test needs a temp folder with no space in its path: {sink}");
+        let script: &'static str = Box::leak(format!("more > {sink}").into_boxed_str());
+        let missing: Helper = &["mddog-no-such-copy-command"];
+        let failing: Helper = &["cmd", "/c", "exit 1"];
+        let works: &'static [&'static str] = Box::leak(Box::new(["cmd", "/c", script]));
+        assert_eq!(first_that_copies(&[missing, failing, works], "copied text"), Some(works));
+        assert_eq!(std::fs::read_to_string(&out).unwrap().trim_end(), "copied text");
+        assert_eq!(first_that_copies(&[missing, failing], "x"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
