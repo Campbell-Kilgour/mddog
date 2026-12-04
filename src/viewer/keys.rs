@@ -73,20 +73,31 @@ pub const SECTIONS: &[Section] = &[
             row(&["click an entry"], "Jump to that section"),
         ],
     },
-    Section {
-        name: "Other",
-        rows: &[
+    Section { name: "Other", rows: OTHER },
+];
+
+/// The "Other" rows, with `$suspend` before Quit.
+macro_rules! other_rows {
+    ($($suspend:expr)?) => {
+        &[
             row(&["Ctrl-p"], "Fuzzy file picker for Markdowns in the current repo or directory"),
             row(&["e"], "Edit in $EDITOR (vi if unset) and reload"),
             row(&["c"], "Copy the entire Markdown source"),
             row(&["f"], "Activate this then type a label to 'click' on a link or button on the page without using your mouse"),
             row(&["w"], "Wrap long code lines"),
             row(&["T"], "Theme picker"),
-            row(&["Ctrl-z"], "Pause from anywhere, fg to resume"),
+            $($suspend,)?
             row(&["q", "Ctrl-c"], "Quit"),
-        ],
-    },
-];
+        ]
+    };
+}
+
+#[cfg(unix)]
+const OTHER: &[Row] = other_rows!(row(&["Ctrl-z"], "Pause from anywhere, fg to resume"));
+
+/// Windows has no job control, so Ctrl-z can't pause mddog there, and help doesn't offer it.
+#[cfg(windows)]
+const OTHER: &[Row] = other_rows!();
 
 #[cfg(test)]
 mod tests {
@@ -95,6 +106,12 @@ mod tests {
     fn linux_names_the_super_key_for_copy() {
         let rows = || super::SECTIONS.iter().flat_map(|s| s.rows);
         assert!(rows().any(|r| r.keys == ["Super-c"]) && !rows().any(|r| r.keys.contains(&"Cmd-c")));
+    }
+
+    #[test]
+    fn ctrl_z_is_listed_only_where_it_can_pause_mddog() {
+        let listed = super::SECTIONS.iter().flat_map(|s| s.rows).any(|r| r.keys.contains(&"Ctrl-z"));
+        assert_eq!(listed, cfg!(unix), "Windows has no job control to pause mddog with");
     }
 
     #[test]

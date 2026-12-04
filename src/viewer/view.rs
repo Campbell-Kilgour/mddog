@@ -2171,7 +2171,7 @@ impl Viewer {
         trace::mark("editor reload");
     }
 
-    /// Ctrl-z: stops mddog and gives the shell back until `fg`. Windows has no job control, so there it does nothing.
+    /// Ctrl-z: stops mddog and gives the shell back until `fg`. Windows has no job control, so there it says so.
     fn suspend(&mut self) {
         #[cfg(unix)]
         {
@@ -2182,6 +2182,8 @@ impl Viewer {
             self.enter_screen(live);
             self.report();
         }
+        #[cfg(windows)]
+        self.notify("Ctrl-z can't pause mddog on Windows");
     }
 
     /// Sends the resume report for the file or file list shown, or `clear` when there is none.
