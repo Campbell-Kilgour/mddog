@@ -52,8 +52,8 @@ pub fn set_probed_cell(_cell_h: u16) {}
 
 #[cfg(not(target_os = "macos"))]
 fn system_scale() -> Option<f64> {
-    let window = std::fs::File::open("/dev/tty").ok().map_or(0, |tty| {
-        let size = crate::term::size_of(std::os::fd::AsRawFd::as_raw_fd(&tty));
+    let window = std::fs::File::open(crate::term::TTY_OUT).ok().map_or(0, |tty| {
+        let size = crate::term::size_of(&tty);
         size.ypix.checked_div(size.rows).unwrap_or(0)
     });
     scale_of_cell(window).or_else(|| scale_of_cell(PROBED_CELL_H.load(std::sync::atomic::Ordering::Relaxed)))

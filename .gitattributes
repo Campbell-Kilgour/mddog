@@ -1,1 +1,5 @@
 reference/** linguist-generated
+# Check out text files with LF, as the repo stores them, so tests that compare file bytes pass on Windows too.
+* text=auto eol=lf
+# Fixtures are parser input, checked out byte for byte, CRLF included.
+fixtures/** -text

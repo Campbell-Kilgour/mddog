@@ -255,7 +255,7 @@ fn cache_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("MDDOG_CACHE_DIR").filter(|d| !d.is_empty()) {
         return std::path::absolute(&dir).unwrap_or_else(|_| PathBuf::from(dir));
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let home = crate::render::media::home().unwrap_or_else(std::env::temp_dir);
     if cfg!(target_os = "macos") {
         return home.join("Library/Caches/mddog");
     }
@@ -274,10 +274,9 @@ pub fn prune_disk(now: SystemTime) {
 /// the folder fits in `DISK_BYTES`. It also makes the folder and its files owner-only, so a cache an older mddog
 /// left readable to others is closed before it is read.
 fn prune(dir: &Path, now: SystemTime) {
-    use std::os::unix::fs::PermissionsExt;
-    let owner_only = |p: &Path, mode| std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode));
+    use crate::tmp::set_mode;
     if std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir() && crate::tmp::mine(&m)) {
-        let _ = owner_only(dir, 0o700);
+        let _ = set_mode(dir, 0o700);
     }
     let mut files: Vec<_> = std::fs::read_dir(dir)
         .into_iter()
@@ -285,7 +284,7 @@ fn prune(dir: &Path, now: SystemTime) {
         .flatten()
         .filter_map(|e| {
             let meta = std::fs::symlink_metadata(e.path()).ok().filter(|m| m.is_file() && crate::tmp::mine(m))?;
-            let _ = owner_only(&e.path(), 0o600);
+            let _ = set_mode(&e.path(), 0o600);
             Some((meta.modified().ok()?, meta.len(), e.path()))
         })
         .collect();
@@ -335,10 +334,9 @@ fn write_disk(dir: &Path, e: &Entry, keep: Duration) {
     let head = serde_json::json!({ "url": e.url, "mime": e.mime, "until": epoch() + keep.as_secs() });
     // Owner-only: the header holds the full URL, which can carry a signed token.
     let write = || -> std::io::Result<()> {
-        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
+        crate::tmp::create_private_dir(dir)?;
+        crate::tmp::set_mode(dir, 0o700)?;
+        let mut f = crate::tmp::create_private(std::fs::OpenOptions::new().write(true), &tmp)?;
         std::io::Write::write_all(&mut f, format!("{head}\n").as_bytes())?;
         std::io::Write::write_all(&mut f, &e.body)?;
         std::fs::rename(&tmp, &path)
@@ -431,14 +429,17 @@ mod tests {
         let files = [("expired", 2 * 3600, &b"x"[..]), ("oldest", 120, &big[..]), ("older", 60, &big[..]), ("newest", 0, &big[..])];
         for (name, age, body) in files {
             std::fs::write(d.join(name), body).unwrap();
-            std::fs::File::open(d.join(name)).unwrap().set_modified(SystemTime::now() - Duration::from_secs(age)).unwrap();
+            std::fs::OpenOptions::new().write(true).open(d.join(name)).unwrap().set_modified(SystemTime::now() - Duration::from_secs(age)).unwrap();
         }
         prune(&d, SystemTime::now());
         let left: Vec<_> = files.iter().map(|f| f.0).filter(|n| d.join(n).exists()).collect();
         assert_eq!(left, ["older", "newest"]);
-        use std::os::unix::fs::PermissionsExt;
-        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!((mode(&d), mode(&d.join("newest"))), (0o700, 0o600), "an older, readable cache is closed");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!((mode(&d), mode(&d.join("newest"))), (0o700, 0o600), "an older, readable cache is closed");
+        }
         std::fs::remove_dir_all(&d).unwrap();
     }
     use std::io::{BufRead, BufReader, Write};
@@ -465,9 +466,12 @@ mod tests {
         write_disk(&dir, &e, Duration::from_secs(60));
         let back = read_disk(&dir, "https://x.test/a.png").unwrap();
         assert_eq!((back.mime.as_str(), back.body.as_slice()), ("image/png", &b"PNG"[..]));
-        use std::os::unix::fs::PermissionsExt;
-        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!((mode(&dir), mode(&disk_path(&dir, &e.url))), (0o700, 0o600));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!((mode(&dir), mode(&disk_path(&dir, &e.url))), (0o700, 0o600));
+        }
         assert!(read_disk(&dir, "https://x.test/b.png").is_none());
         write_disk(&dir, &e, Duration::ZERO);
         assert!(read_disk(&dir, "https://x.test/a.png").is_none(), "expired");

@@ -42,7 +42,7 @@ fn media_path(t: &str, dir: &Path, root: &Path) -> Option<PathBuf> {
 /// repo, else the home folder, else `dir`. None for a remote or empty URL, or one that leaves that folder.
 pub fn confined_media(url: &str, dir: &Path) -> Option<PathBuf> {
     let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    let root = media_root(&dir, std::env::var_os("HOME").map(PathBuf::from).as_deref());
+    let root = media_root(&dir, home().as_deref());
     let t = url.trim();
     if t.is_empty() || t.starts_with('#') || is_remote(t) {
         return None;
@@ -50,6 +50,11 @@ pub fn confined_media(url: &str, dir: &Path) -> Option<PathBuf> {
     // A `file://` URL names an absolute path, which must still be inside the root.
     if let Some(rest) = t.get(..7).filter(|p| p.eq_ignore_ascii_case("file://")).map(|_| &t[7..]) {
         let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+        // On Windows `file:///C:/x` names C:\x: the drive path is absolute, so the folder it is joined to doesn't matter.
+        #[cfg(windows)]
+        if let Some(drive) = rest.strip_prefix('/').filter(|r| r.get(1..2) == Some(":")) {
+            return media_path(drive, &root, &root);
+        }
         return rest.starts_with('/').then(|| media_path(&format!("/{}", rest.trim_start_matches('/')), Path::new("/"), Path::new("/"))).flatten().filter(|p| p.starts_with(&root));
     }
     media_path(t, &dir, &root)
@@ -77,6 +82,14 @@ pub(crate) fn percent_decode(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// The user's home folder: `HOME`, else on Windows, where `HOME` is usually unset, the user's profile folder.
+pub fn home() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    #[cfg(windows)]
+    let home = home.or_else(std::env::home_dir);
+    home
+}
+
 fn media_root(dir: &Path, home: Option<&Path>) -> PathBuf {
     if let Some(repo) = dir.ancestors().find(|a| a.join(".git").exists()) {
         return repo.to_path_buf();
@@ -102,18 +115,24 @@ mod tests {
         std::fs::write(top.join("secret.png"), b"x").unwrap();
         let dir = repo.join("docs");
         let at = |u: &str| confined_media(u, &dir);
+        // The `file://` URL of a folder, without a trailing slash.
+        let url = |p: &Path| {
+            let p = p.display().to_string();
+            if cfg!(windows) { format!("file:///{}", p.trim_start_matches(r"\\?\").replace('\\', "/")) } else { format!("file://{p}") }
+        };
         let in_repo = |f: &str| Some(repo.join(f));
         assert_eq!(at("img/a%20b.png"), in_repo("docs/img/a b.png"));
         assert_eq!(at("img/a%20b.png?raw=1"), in_repo("docs/img/a b.png"));
         assert_eq!(at("/logo.png"), in_repo("logo.png"));
-        assert_eq!(at(&format!("file://{}/docs/img/a%20b.png", repo.display())), in_repo("docs/img/a b.png"));
+        assert_eq!(at(&format!("{}/docs/img/a%20b.png", url(&repo))), in_repo("docs/img/a b.png"));
         for out in ["../../secret.png", "//host/x.png", "https://x.test/r.png", "", "img/a%2Fb.png"] {
             assert_eq!(at(out), None, "{out}");
         }
-        assert_eq!(at(&format!("file://{}/secret.png", top.display())), None);
-        assert_eq!(at(&format!("file://{}/../secret.png", repo.display())), None);
+        assert_eq!(at(&format!("{}/secret.png", url(&top))), None);
+        assert_eq!(at(&format!("{}/../secret.png", url(&repo))), None);
         let _ = std::fs::remove_dir_all(&top);
     }
+    #[cfg(unix)]
     #[test]
     fn a_symlink_then_dots_cannot_leave_the_repo() {
         let top = std::env::temp_dir().join(format!("mddog-media-link-{}", std::process::id()));
@@ -159,7 +178,9 @@ mod tests {
     #[test]
     fn a_missing_or_root_home_keeps_the_folder() {
         let dir = std::fs::canonicalize(std::env::temp_dir()).unwrap();
-        for home in [None, Some(Path::new("")), Some(Path::new("/"))] {
+        // On Windows `/` is the root of the current drive, which holds the temp folder.
+        let homes: &[Option<&Path>] = if cfg!(unix) { &[None, Some(Path::new("")), Some(Path::new("/"))] } else { &[None, Some(Path::new(""))] };
+        for &home in homes {
             assert_eq!(media_root(&dir, home), dir, "{home:?}");
         }
     }

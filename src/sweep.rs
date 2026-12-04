@@ -16,9 +16,33 @@ pub fn spawn() {
 }
 
 /// Only ESRCH proves a pid is gone. A reused pid keeps the entry until that process ends too.
+#[cfg(unix)]
 fn dead(pid: i32) -> bool {
     // SAFETY: signal 0 only checks that the pid exists; it sends nothing.
     pid > 0 && unsafe { libc::kill(pid, 0) } == -1 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+}
+
+/// Gone when no process has the pid (`ERROR_INVALID_PARAMETER`), or its process has exited and only a handle keeps
+/// it. A process mddog may not open is taken as alive. A reused pid keeps the entry until that process ends too.
+#[cfg(windows)]
+fn dead(pid: i32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    let Ok(pid) = u32::try_from(pid) else { return false };
+    if pid == 0 {
+        return false;
+    }
+    // SAFETY: OpenProcess takes plain integers, and a handle it returns is closed before this returns.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return io::Error::last_os_error().raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32);
+        }
+        let mut code = 0;
+        let exited = GetExitCodeProcess(process, &mut code) != 0 && code != STILL_ACTIVE as u32;
+        CloseHandle(process);
+        exited
+    }
 }
 
 fn remove(path: &Path, meta: &std::fs::Metadata) {
@@ -41,7 +65,10 @@ mod tests {
     use super::*;
 
     fn gone_pid() -> i32 {
+        #[cfg(unix)]
         let mut c = std::process::Command::new("true").spawn().unwrap();
+        #[cfg(windows)]
+        let mut c = std::process::Command::new("cmd").args(["/c", "exit"]).spawn().unwrap();
         let pid = c.id() as i32;
         c.wait().unwrap();
         pid

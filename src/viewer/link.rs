@@ -1,5 +1,4 @@
 //! Which links the viewer follows, and opening one outside it.
-use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -86,8 +85,15 @@ pub fn argv(cmd: &[String], url: &str) -> Vec<String> {
     out
 }
 
+#[cfg(unix)]
 fn on_path(name: &str, path: &std::ffi::OsStr) -> bool {
     std::env::split_paths(path).any(|d| std::fs::metadata(d.join(name)).is_ok_and(|m| m.is_file() && std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0))
+}
+
+/// Windows runs a file by its extension, from `PATHEXT`. `run_for` runs the file found here.
+#[cfg(windows)]
+fn on_path(name: &str, path: &std::ffi::OsStr) -> bool {
+    crate::which::find_in(name, path, &crate::which::pathext()).is_some()
 }
 
 /// Whether web and mail links are left to the terminal, through OSC 8, by `open_links`.
@@ -157,7 +163,7 @@ pub fn open(url: String, failed: impl FnOnce(String) + Send + 'static) -> Result
     let capture = *cmd != crate::config::default_open_command();
     let argv = argv(cmd, &url);
     let prog = &argv[0];
-    if !prog.contains('/') && !std::env::var_os("PATH").is_some_and(|p| on_path(prog, &p)) {
+    if !prog.contains(['/', std::path::MAIN_SEPARATOR]) && !std::env::var_os("PATH").is_some_and(|p| on_path(prog, &p)) {
         return Err(format!("{prog} is not installed"));
     }
     std::thread::spawn(move || {
@@ -183,7 +189,17 @@ fn run_for(argv: &[String], limit: std::time::Duration, capture: bool) -> Result
         Some(f) => Stdio::from(f.try_clone().map_err(io)?),
         None => Stdio::null(),
     };
-    let mut child = Command::new(prog).args(&argv[1..]).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(err_out).spawn().map_err(io)?;
+    #[cfg(unix)]
+    let mut command = Command::new(prog);
+    // By its full path, since `Command` alone finds only a `.exe`.
+    #[cfg(windows)]
+    let mut command = Command::new(crate::which::find(prog).map_or_else(|| prog.into(), PathBuf::into_os_string));
+    // Its own process group, so a Ctrl-C at the terminal doesn't reach it.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, windows_sys::Win32::System::Threading::CREATE_NEW_PROCESS_GROUP);
+    let mut child = command.args(&argv[1..]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(err_out).spawn().map_err(io)?;
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = tx.send(child.wait());
@@ -204,10 +220,21 @@ fn run_for(argv: &[String], limit: std::time::Duration, capture: bool) -> Result
     }
     match String::from_utf8_lossy(&tail).lines().map(str::trim).rfind(|l| !l.is_empty()) {
         Some(line) => Err(format!("{prog} failed: {line}")),
-        None => match (status.code(), status.signal()) {
+        None => match (status.code(), signal(status)) {
             (None, Some(sig)) => Err(format!("{prog} was stopped by signal {sig}")),
             (code, _) => Err(format!("{prog} exited with {}", code.unwrap_or(-1))),
         },
+    }
+}
+
+/// The signal that ended a program. Windows programs always end with a code.
+fn signal(status: std::process::ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    return std::os::unix::process::ExitStatusExt::signal(&status);
+    #[cfg(windows)]
+    {
+        let _ = status;
+        None
     }
 }
 
@@ -248,12 +275,14 @@ mod tests {
         assert_eq!(default_click("", Some(true)), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failed_open_says_why() {
         assert_eq!(run(&["true".to_string()], true), Ok(()));
         assert_eq!(run(&["false".to_string()], false), Err("false exited with 1".into()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_opener_must_be_an_executable_on_path() {
         let dir = std::env::temp_dir().join(format!("mddog-opener-{}", std::process::id()));
@@ -267,6 +296,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_command_past_the_limit_is_left_running() {
         let dir = std::env::temp_dir().join(format!("mddog-open-left-{}", std::process::id()));
@@ -282,12 +312,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failure_after_the_limit_is_not_reported() {
         let argv = ["sh", "-c", "sleep 0.4; exit 3"].map(String::from);
         assert_eq!(run_for(&argv, std::time::Duration::from_millis(200), true), Ok(()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_a_custom_command_has_its_errors_captured() {
         let argv = ["sh", "-c", "[ -f /dev/fd/2 ] && exit 7; exit 0"].map(String::from);
@@ -296,12 +328,15 @@ mod tests {
         assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), true), Ok(()));
     }
 
+    // Unix only: `ps` reads the process group. On Windows, `CREATE_NEW_PROCESS_GROUP` can't be read back from the child.
+    #[cfg(unix)]
     #[test]
     fn the_open_command_leads_its_own_process_group() {
         let argv = ["sh", "-c", "[ \"$(ps -o pgid= -p $$ | tr -d ' ')\" = \"$$\" ] || exit 7"].map(String::from);
         assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), true), Ok(()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_noisy_failed_open_command_reports_its_last_line() {
         let script = "head -c 300000 /dev/zero | tr '\\0' x >&2; echo >&2; echo 'last line' >&2; exit 1";
@@ -309,6 +344,7 @@ mod tests {
         assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), true), Err("sh failed: last line".into()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failure_is_reported_while_a_child_still_runs() {
         let argv = ["sh", "-c", "sleep 3 & exit 3"].map(String::from);
@@ -317,6 +353,7 @@ mod tests {
         assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failure_keeps_its_error_while_a_child_still_runs() {
         let argv = ["sh", "-c", "echo boom >&2; sleep 3 & exit 3"].map(String::from);
@@ -325,18 +362,23 @@ mod tests {
         assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
     }
 
+    // Unix only: `[ -p ]` tells a pipe from a file. On Windows, `only_a_custom_command_has_its_errors_captured` reads the file.
+    #[cfg(unix)]
     #[test]
     fn the_open_command_writes_its_errors_where_a_quit_cannot_break_them() {
         let argv = ["sh", "-c", "[ -p /dev/fd/2 ] && exit 7; exit 0"].map(String::from);
         assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), true), Ok(()));
     }
 
+    // Unix only: Windows programs always end with an exit code.
+    #[cfg(unix)]
     #[test]
     fn an_open_command_killed_by_a_signal_says_so() {
         let argv = ["sh", "-c", "kill -TERM $$"].map(String::from);
         assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), true), Err("sh was stopped by signal 15".into()));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_failed_open_command_says_why() {
         let cmd = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -344,6 +386,121 @@ mod tests {
         assert_eq!(run(&cmd(&["sh", "-c", "echo first >&2; echo 'no route to host' >&2; exit 3"]), true), Err("sh failed: no route to host".into()));
         assert_eq!(run(&cmd(&["sh", "-c", "exit 4"]), true), Err("sh exited with 4".into()));
         let missing = run(&cmd(&["mddog-no-such-program"]), true).unwrap_err();
+        assert!(missing.starts_with("mddog-no-such-program: "), "{missing}");
+    }
+
+    /// `cmd /c script`. Rust escapes a `"` in an argument in a way `cmd` doesn't read, so a script that needs a path
+    /// is a `.cmd` file from `cmd_file` instead.
+    #[cfg(windows)]
+    fn cmd(script: &str) -> Vec<String> {
+        ["cmd", "/c", script].map(String::from).to_vec()
+    }
+
+    /// A `.cmd` file in a new folder `dir` that runs `body`, where `%~dp0` names `dir`.
+    #[cfg(windows)]
+    fn cmd_file(dir: &Path, body: &str) -> String {
+        let _ = std::fs::remove_dir_all(dir);
+        std::fs::create_dir_all(dir).unwrap();
+        let file = dir.join("script.cmd");
+        std::fs::write(&file, format!("@echo off\r\n{body}\r\n")).unwrap();
+        file.to_string_lossy().into_owned()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_failed_open_says_why() {
+        assert_eq!(run(&cmd("exit 0"), true), Ok(()));
+        assert_eq!(run(&cmd("exit 1"), false), Err("cmd exited with 1".into()));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_opener_must_be_an_executable_on_path() {
+        let dir = std::env::temp_dir().join(format!("mddog-opener-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = std::env::join_paths([Path::new(r"C:\nonexistent"), &dir]).unwrap();
+        assert!(!on_path("opener", &path));
+        std::fs::write(dir.join("opener"), "").unwrap();
+        assert!(!on_path("opener", &path), "a file with no extension can't run");
+        std::fs::write(dir.join("opener.cmd"), "@exit 0\r\n").unwrap();
+        assert!(on_path("opener", &path), "PATHEXT finds opener.cmd");
+        assert!(on_path("opener.cmd", &path));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_cmd_opener_runs_by_its_full_path_with_its_url_as_one_argument() {
+        let dir = std::env::temp_dir().join(format!("mddog-open-cmd-{}", std::process::id()));
+        // %1 keeps the quotes `Command` puts around the URL, which keep its `&` from ending the echo.
+        let file = cmd_file(&dir, "echo got %1 1>&2\r\nexit /b 3");
+        // Named without `.cmd`, as `open_command` may name it: `Command` alone would look only for a `.exe`.
+        let prog = file.strip_suffix(".cmd").unwrap().to_string();
+        let url = "https://a.dev/?q=1&r=2".to_string();
+        assert_eq!(run_for(&[prog.clone(), url], std::time::Duration::from_secs(10), true), Err(format!("{prog} failed: got \"https://a.dev/?q=1&r=2\"")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_command_past_the_limit_is_left_running() {
+        let dir = std::env::temp_dir().join(format!("mddog-open-left-{}", std::process::id()));
+        let file = cmd_file(&dir, "ping -n 2 127.0.0.1 >nul\r\ntype nul > \"%~dp0late\"");
+        let start = std::time::Instant::now();
+        assert_eq!(run_for(&[file], std::time::Duration::from_millis(200), true), Ok(()));
+        assert!(start.elapsed() < std::time::Duration::from_millis(900), "{:?}", start.elapsed());
+        std::thread::sleep(std::time::Duration::from_millis(2000));
+        assert!(dir.join("late").exists(), "the command was stopped instead of left running");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_failure_after_the_limit_is_not_reported() {
+        assert_eq!(run_for(&cmd("ping -n 2 127.0.0.1 >nul & exit 3"), std::time::Duration::from_millis(200), true), Ok(()));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_a_custom_command_has_its_errors_captured() {
+        let argv = cmd("echo boom 1>&2 & exit 3");
+        assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), false), Err("cmd exited with 3".into()));
+        assert_eq!(run_for(&argv, std::time::Duration::from_secs(10), true), Err("cmd failed: boom".into()));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_noisy_failed_open_command_reports_its_last_line() {
+        let dir = std::env::temp_dir().join(format!("mddog-open-noisy-{}", std::process::id()));
+        let line = "x".repeat(100);
+        let file = cmd_file(&dir, &format!("for /l %%i in (1,1,100) do echo {line} 1>&2\r\necho last line 1>&2\r\nexit /b 1"));
+        assert_eq!(run_for(std::slice::from_ref(&file), std::time::Duration::from_secs(10), true), Err(format!("{file} failed: last line")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_failure_is_reported_while_a_child_still_runs() {
+        let start = std::time::Instant::now();
+        assert_eq!(run_for(&cmd("start /b ping -n 4 127.0.0.1 >nul & exit 3"), std::time::Duration::from_secs(10), true), Err("cmd exited with 3".into()));
+        assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_failure_keeps_its_error_while_a_child_still_runs() {
+        let start = std::time::Instant::now();
+        assert_eq!(run_for(&cmd("echo boom 1>&2 & start /b ping -n 4 127.0.0.1 >nul & exit 3"), std::time::Duration::from_secs(10), true), Err("cmd failed: boom".into()));
+        assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_failed_open_command_says_why() {
+        assert_eq!(run(&cmd("exit 0"), true), Ok(()));
+        assert_eq!(run(&cmd("echo first 1>&2 & echo no route to host 1>&2 & exit 3"), true), Err("cmd failed: no route to host".into()));
+        assert_eq!(run(&cmd("exit 4"), true), Err("cmd exited with 4".into()));
+        let missing = run(&["mddog-no-such-program".to_string()], true).unwrap_err();
         assert!(missing.starts_with("mddog-no-such-program: "), "{missing}");
     }
 
@@ -425,11 +582,15 @@ mod tests {
         assert_eq!(follow("/", &dir.join("docs")), Follow::Refuse(format!("No README in {}", dir.file_name().unwrap().to_string_lossy())));
         assert_eq!(follow("empty/", &dir), Follow::Refuse("No README in empty".into()));
         assert_eq!(follow("gone/", &dir), Follow::Refuse("Can't open gone/: no such file in this repo".into()));
-        std::fs::create_dir_all(dir.join("out")).unwrap();
-        std::os::unix::fs::symlink("/etc/hosts", dir.join("out/README.md")).unwrap();
-        assert_eq!(follow("out/", &dir), Follow::Refuse("No README in out".into()));
-        std::fs::write(dir.join("out/readme.markdown"), "").unwrap();
-        assert_eq!(follow("out/", &dir), Follow::Show(dir.join("out/readme.markdown"), None));
+        // Making a symlink on Windows needs Developer Mode or admin rights.
+        #[cfg(unix)]
+        {
+            std::fs::create_dir_all(dir.join("out")).unwrap();
+            std::os::unix::fs::symlink("/etc/hosts", dir.join("out/README.md")).unwrap();
+            assert_eq!(follow("out/", &dir), Follow::Refuse("No README in out".into()));
+            std::fs::write(dir.join("out/readme.markdown"), "").unwrap();
+            assert_eq!(follow("out/", &dir), Follow::Show(dir.join("out/readme.markdown"), None));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

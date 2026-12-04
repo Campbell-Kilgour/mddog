@@ -321,28 +321,42 @@ fn start(file: PathBuf, stdin: bool, list: Option<PathBuf>) -> i32 {
     // Whether a Ctrl-C came while the screen was ours. Checked at delivery, not when the thread
     // runs: the same Ctrl-C ends the editor, and the viewer may be back by then.
     // Registered before `Signals`, so it runs first.
-    let interrupt = Arc::new(AtomicBool::new(false));
-    let (int_paused, int) = (paused.clone(), interrupt.clone());
-    // SAFETY: the action only loads and stores atomics, which is async-signal-safe.
-    // Only ever set here, so a paused Ctrl-C can't erase an earlier one the thread hasn't seen yet.
-    let _ = unsafe {
-        signal_hook::low_level::register(libc::SIGINT, move || {
-            if !int_paused.load(Ordering::SeqCst) {
-                int.store(true, Ordering::SeqCst);
-            }
-        })
-    };
-    if let Ok(mut signals) = signal_hook::iterator::Signals::new([libc::SIGWINCH, libc::SIGTERM, libc::SIGINT, libc::SIGHUP]) {
-        let tx = tx.clone();
-        std::thread::spawn(move || {
-            for s in signals.forever() {
-                if s == libc::SIGINT && !interrupt.swap(false, Ordering::SeqCst) {
-                    continue;
+    #[cfg(unix)]
+    {
+        let interrupt = Arc::new(AtomicBool::new(false));
+        let (int_paused, int) = (paused.clone(), interrupt.clone());
+        // SAFETY: the action only loads and stores atomics, which is async-signal-safe.
+        // Only ever set here, so a paused Ctrl-C can't erase an earlier one the thread hasn't seen yet.
+        let _ = unsafe {
+            signal_hook::low_level::register(libc::SIGINT, move || {
+                if !int_paused.load(Ordering::SeqCst) {
+                    int.store(true, Ordering::SeqCst);
                 }
-                let ev = if s == libc::SIGWINCH { Event::Resize(Instant::now()) } else { Event::Quit };
-                if tx.send(ev).is_err() {
-                    break;
+            })
+        };
+        if let Ok(mut signals) = signal_hook::iterator::Signals::new([libc::SIGWINCH, libc::SIGTERM, libc::SIGINT, libc::SIGHUP]) {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                for s in signals.forever() {
+                    if s == libc::SIGINT && !interrupt.swap(false, Ordering::SeqCst) {
+                        continue;
+                    }
+                    let ev = if s == libc::SIGWINCH { Event::Resize(Instant::now()) } else { Event::Quit };
+                    if tx.send(ev).is_err() {
+                        break;
+                    }
                 }
+            });
+        }
+    }
+    // Windows has no signals: a resize comes as an in-band size report, read with the keys. In raw input Ctrl-C is a
+    // key, so a console Ctrl-C event comes only while the editor has the console, and it is the editor's.
+    #[cfg(windows)]
+    {
+        let (tx, paused) = (tx.clone(), paused.clone());
+        term::on_console_event(move |event| {
+            if event == term::ConsoleEvent::End || !paused.load(Ordering::SeqCst) {
+                let _ = tx.send(Event::Quit);
             }
         });
     }
@@ -393,7 +407,7 @@ fn start(file: PathBuf, stdin: bool, list: Option<PathBuf>) -> i32 {
             tty.flush();
             None
         }
-        None => Some(Loader::start(tty.fd, &name, shown)),
+        None => Some(Loader::start(tty.output(), &name, shown)),
     };
     trace::mark("tty ready");
     let (probe, leftover) = tty.probe(PROBE_WAIT);
@@ -570,9 +584,14 @@ impl Viewer {
     fn start_threads(&mut self, leftover: Vec<u8>) {
         let tx = self.tx.clone();
         let paused = self.paused.clone();
-        let fd = self.tty.fd;
-        let first = leftover;
-        std::thread::spawn(move || input_loop(fd, tx, paused, first));
+        match self.tty.input() {
+            Ok(input) => {
+                std::thread::spawn(move || input_loop(input, tx, paused, leftover));
+            }
+            Err(_) => {
+                let _ = tx.send(Event::Quit);
+            }
+        }
         self.watch();
     }
 
@@ -2152,13 +2171,19 @@ impl Viewer {
         trace::mark("editor reload");
     }
 
+    /// Ctrl-z: stops mddog and gives the shell back until `fg`. Windows has no job control, so there it says so.
     fn suspend(&mut self) {
-        self.leave_screen();
-        // SAFETY: kill takes plain integers; pid 0 sends SIGTSTP to this process group.
-        unsafe { libc::kill(0, libc::SIGTSTP) };
-        let live = self.live();
-        self.enter_screen(live);
-        self.report();
+        #[cfg(unix)]
+        {
+            self.leave_screen();
+            // SAFETY: kill takes plain integers; pid 0 sends SIGTSTP to this process group.
+            unsafe { libc::kill(0, libc::SIGTSTP) };
+            let live = self.live();
+            self.enter_screen(live);
+            self.report();
+        }
+        #[cfg(windows)]
+        self.notify("Ctrl-z can't pause mddog on Windows");
     }
 
     /// Sends the resume report for the file or file list shown, or `clear` when there is none.
@@ -2273,7 +2298,7 @@ impl Viewer {
 
     /// Draws a skeleton over the screen if the next page is slow to show. `show` takes it down.
     fn start_loader(&mut self, name: &str) {
-        let l = Loader::start(self.tty.fd, name, self.shown);
+        let l = Loader::start(self.tty.output(), name, self.shown);
         l.tune(self.scale, (self.cell_w, self.cell_h), self.size, self.shown);
         self.loader = Some(l);
     }
@@ -2400,9 +2425,8 @@ fn changed_rects(before: &[Rect], after: &[Rect]) -> Vec<Rect> {
     out
 }
 
-fn input_loop(fd: i32, tx: Sender<Event>, paused: Arc<AtomicBool>, first: Vec<u8>) {
+fn input_loop(mut input: std::fs::File, tx: Sender<Event>, paused: Arc<AtomicBool>, first: Vec<u8>) {
     let mut buf = first;
-    let mut chunk = [0u8; 1024];
     loop {
         if paused.load(Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(20));
@@ -2410,15 +2434,15 @@ fn input_loop(fd: i32, tx: Sender<Event>, paused: Arc<AtomicBool>, first: Vec<u8
         }
         // A lone Esc is a key once no sequence follows it for 30 ms.
         let wait = if buf.last() == Some(&0x1b) { Duration::from_millis(30) } else { INPUT_POLL };
-        let ready = term::readable(fd, wait);
-        if ready && !paused.load(Ordering::SeqCst) {
-            // SAFETY: chunk is writable for chunk.len() bytes, and read writes no more than that.
-            let n = unsafe { libc::read(fd, chunk.as_mut_ptr().cast(), chunk.len()) };
-            if n <= 0 {
-                let _ = tx.send(Event::Quit);
-                return;
-            }
-            buf.extend_from_slice(&chunk[..n as usize]);
+        let ready = term::readable(&input, wait);
+        // The classic console tells of a resize only through the console's own events, which `readable` reads.
+        #[cfg(windows)]
+        if term::take_resize() && tx.send(Event::Resize(Instant::now())).is_err() {
+            return;
+        }
+        if ready && !paused.load(Ordering::SeqCst) && !term::read(&mut input, &mut buf).unwrap_or(false) {
+            let _ = tx.send(Event::Quit);
+            return;
         }
         for input in term::parse_input(&mut buf, !ready) {
             let e = match input {
@@ -2426,6 +2450,10 @@ fn input_loop(fd: i32, tx: Sender<Event>, paused: Arc<AtomicBool>, first: Vec<u8
                 Input::Gone(id) => Event::Gone(id),
                 Input::Scheme(dark) => Event::Scheme(dark),
                 Input::Background(dark) => Event::Background(dark),
+                Input::Size(size) => {
+                    term::remember_size(size);
+                    Event::Resize(Instant::now())
+                }
             };
             if tx.send(e).is_err() {
                 return;

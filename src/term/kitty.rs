@@ -1,7 +1,10 @@
+#[cfg(unix)]
 use std::ffi::{CStr, CString};
 use std::fmt::Write as _;
+#[cfg(unix)]
 use std::fs::File;
 use std::io::Write as _;
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::path::Path;
 
@@ -49,6 +52,7 @@ pub fn base64(data: &[u8]) -> String {
     out
 }
 
+#[cfg(unix)]
 pub struct Shm {
     name: String,
     ptr: *mut u8,
@@ -56,6 +60,43 @@ pub struct Shm {
     owned: bool,
 }
 
+/// On Windows a tile's pixels live in this process's memory. The probe's shared memory query names no object,
+/// so the terminal answers with an error and tiles go as temp files or inline data; `Medium::Shm` never applies.
+#[cfg(windows)]
+pub struct Shm {
+    name: String,
+    pixels: Vec<u8>,
+}
+
+#[cfg(windows)]
+impl Shm {
+    pub fn create(name: String, len: usize) -> Option<Shm> {
+        (len > 0).then(|| Shm { name, pixels: vec![0; len] })
+    }
+
+    pub fn unlink(&mut self) {}
+
+    pub fn hand_off(self) -> String {
+        self.name
+    }
+}
+
+#[cfg(windows)]
+impl std::ops::Deref for Shm {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        &self.pixels
+    }
+}
+
+#[cfg(windows)]
+impl std::ops::DerefMut for Shm {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        &mut self.pixels
+    }
+}
+
+#[cfg(unix)]
 impl Shm {
     pub fn create(name: String, len: usize) -> Option<Shm> {
         let c = CString::new(name.as_str()).ok()?;
@@ -99,8 +140,10 @@ impl Shm {
 }
 
 // SAFETY: the mapping belongs to this value alone, like a Box<[u8]>, so another thread may own it.
+#[cfg(unix)]
 unsafe impl Send for Shm {}
 
+#[cfg(unix)]
 impl std::ops::Deref for Shm {
     type Target = [u8];
     fn deref(&self) -> &[u8] {
@@ -109,6 +152,7 @@ impl std::ops::Deref for Shm {
     }
 }
 
+#[cfg(unix)]
 impl std::ops::DerefMut for Shm {
     fn deref_mut(&mut self) -> &mut [u8] {
         // SAFETY: ptr maps len bytes until drop, and &mut self is the only reference in this process; other
@@ -117,6 +161,7 @@ impl std::ops::DerefMut for Shm {
     }
 }
 
+#[cfg(unix)]
 impl Drop for Shm {
     fn drop(&mut self) {
         // SAFETY: ptr and len are the mapping map made, and no reference to it outlives self.
@@ -132,6 +177,7 @@ pub fn shm_name() -> String {
     format!("/mddog-{:08x}-{}", crate::tmp::nonce() as u32, SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
 }
 
+#[cfg(unix)]
 pub fn shm_write(name: &str, data: &[u8]) -> bool {
     Shm::create(name.to_string(), data.len())
         .map(|mut m| {
@@ -141,18 +187,29 @@ pub fn shm_write(name: &str, data: &[u8]) -> bool {
         .is_some()
 }
 
+#[cfg(windows)]
+pub fn shm_write(_name: &str, _data: &[u8]) -> bool {
+    false
+}
+
+#[cfg(unix)]
 pub fn shm_unlink(name: &str) {
     if let Ok(c) = CString::new(name) {
         unlink(&c);
     }
 }
 
+#[cfg(windows)]
+pub fn shm_unlink(_name: &str) {}
+
+#[cfg(unix)]
 fn unlink(c: &CStr) {
     // SAFETY: c is a NUL-terminated string that outlives the call.
     unsafe { libc::shm_unlink(c.as_ptr()) };
 }
 
 /// Opens a shared memory object as a File, which then sizes, stats, and closes it.
+#[cfg(unix)]
 fn shm_open(c: &CStr, flags: libc::c_int) -> Option<File> {
     // SAFETY: c is a NUL-terminated string, and the mode is a plain integer that shm_open reads only with O_CREAT.
     let fd = unsafe { libc::shm_open(c.as_ptr(), flags, 0o600) };
@@ -264,6 +321,7 @@ mod tests {
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
     }
 
+    #[cfg(unix)]
     #[test]
     fn unlink_keeps_the_mapping() {
         let mut shm = Shm::create(shm_name(), 4).unwrap();
@@ -281,7 +339,9 @@ mod tests {
         let name = shm.name.clone();
         let mut out = Vec::new();
         assert_eq!(transmit(&mut out, Medium::Direct, 7, 3, 2, shm, 0), Medium::Direct);
+        #[cfg(unix)]
         assert!(Shm::open(&name).is_none(), "an object that was not handed off is unlinked");
+        let _ = name;
         let out = String::from_utf8(out).unwrap();
         let payload = out.strip_prefix("\x1b_Ga=t,f=100,t=d,i=7,q=2,m=0;").and_then(|p| p.strip_suffix("\x1b\\")).unwrap();
         let mut reader = png::Decoder::new(std::io::Cursor::new(unbase64(payload))).read_info().unwrap();

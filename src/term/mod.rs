@@ -1,20 +1,31 @@
 pub mod kitty;
 pub mod screen;
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod windows;
 
-use std::fs::{File, OpenOptions};
-use std::io::{self, Read, Write};
-use std::os::fd::AsRawFd;
+use std::fs::File;
+use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
 use unicode_width::UnicodeWidthStr;
+#[cfg(unix)]
+use unix as sys;
+#[cfg(windows)]
+use windows as sys;
+
+pub use sys::{Saved, TTY_IN, TTY_OUT, read, readable, remember_size, size_of};
+#[cfg(windows)]
+pub use windows::{ConsoleEvent, on_console_event, take_resize};
 
 /// Held for each whole write to the terminal, so writes from two threads never mix their bytes.
 pub static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub struct Tty {
+    input: File,
     out: File,
-    saved: Option<libc::termios>,
-    pub fd: i32,
+    saved: Option<Saved>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -235,43 +246,37 @@ impl Probe {
 
 impl Tty {
     pub fn open() -> io::Result<Tty> {
-        let out = OpenOptions::new().read(true).write(true).open("/dev/tty")?;
-        let fd = out.as_raw_fd();
-        Ok(Tty { out, saved: None, fd })
+        let (input, out) = sys::open()?;
+        Ok(Tty { input, out, saved: None })
     }
 
     pub fn raw(&mut self) -> io::Result<()> {
-        // SAFETY: termios is plain integers, so all zeros is valid; fd is the open tty, and t outlives each call.
-        unsafe {
-            let mut t: libc::termios = std::mem::zeroed();
-            if libc::tcgetattr(self.fd, &mut t) != 0 {
-                return Err(io::Error::last_os_error());
-            }
-            if self.saved.is_none() {
-                self.saved = Some(t);
-            }
-            libc::cfmakeraw(&mut t);
-            t.c_cc[libc::VMIN] = 1;
-            t.c_cc[libc::VTIME] = 0;
-            if libc::tcsetattr(self.fd, libc::TCSANOW, &t) != 0 {
-                return Err(io::Error::last_os_error());
-            }
+        let before = sys::raw(&self.input, &self.out)?;
+        if self.saved.is_none() {
+            self.saved = Some(before);
         }
         Ok(())
     }
 
     pub fn restore(&mut self) {
         if let Some(t) = self.saved {
-            // SAFETY: fd is the open tty, and t is the termios tcgetattr filled in.
-            unsafe {
-                libc::tcsetattr(self.fd, libc::TCSANOW, &t);
-                libc::tcflush(self.fd, libc::TCIFLUSH);
-            }
+            sys::restore(&self.input, &self.out, &t);
+            sys::discard_input(&self.input);
         }
     }
 
-    pub fn saved(&self) -> Option<libc::termios> {
+    pub fn saved(&self) -> Option<Saved> {
         self.saved
+    }
+
+    /// A second handle to the terminal's input, for a thread that reads keys.
+    pub fn input(&self) -> io::Result<File> {
+        self.input.try_clone()
+    }
+
+    /// A second handle to the terminal's output, for a thread that draws.
+    pub fn output(&self) -> io::Result<File> {
+        self.out.try_clone()
     }
 
     pub fn write(&mut self, bytes: &[u8]) {
@@ -284,22 +289,20 @@ impl Tty {
     }
 
     pub fn size(&self) -> Size {
-        size_of(self.fd)
+        size_of(&self.out)
     }
 
     pub fn read_timeout(&mut self, buf: &mut Vec<u8>, until: Instant, done: impl Fn(&[u8]) -> bool) {
-        let mut chunk = [0u8; 4096];
         while !done(buf) {
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;
             }
-            if !readable(self.fd, left) {
+            if !readable(&self.input, left) {
                 continue;
             }
-            match self.out.read(&mut chunk) {
-                Ok(n) if n > 0 => buf.extend_from_slice(&chunk[..n]),
-                _ => break,
+            if !read(&mut self.input, buf).unwrap_or(false) {
+                break;
             }
         }
     }
@@ -328,6 +331,9 @@ impl Tty {
         kitty::shm_unlink(&shm_name);
         let _ = std::fs::remove_file(&temp_path);
         crate::trace::log(format_args!("probe {}", buf.escape_ascii()));
+        for size in size_reports(&buf) {
+            remember_size(size);
+        }
         parse_probe(&buf)
     }
 }
@@ -419,11 +425,17 @@ pub fn pointer(shape: &str) -> String {
     format!("\x1b]22;{shape}\x1b\\")
 }
 
-pub fn size_of(fd: i32) -> Size {
-    let mut ws = libc::winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 };
-    // SAFETY: TIOCGWINSZ writes one winsize through the pointer, and a bad fd only returns an error.
-    unsafe { libc::ioctl(fd, libc::TIOCGWINSZ, &mut ws) };
-    Size { cols: ws.ws_col, rows: ws.ws_row, xpix: ws.ws_xpixel, ypix: ws.ws_ypixel }
+/// Reads an in-band size report's parameters, `48;rows;cols;ypix;xpix`, which follow `CSI` and come before `t`.
+fn size_report(params: &str) -> Option<Size> {
+    let mut n = params.strip_prefix("48;")?.split(';').map(|v| v.parse::<u16>().ok());
+    let (rows, cols, ypix, xpix) = (n.next()??, n.next()??, n.next()??, n.next()??);
+    n.next().is_none().then_some(Size { cols, rows, xpix, ypix })
+}
+
+/// The in-band size reports in a reply buffer, oldest first.
+fn size_reports(buf: &[u8]) -> Vec<Size> {
+    let s = String::from_utf8_lossy(buf);
+    s.split("\x1b[").skip(1).filter_map(|r| size_report(r.split_once('t')?.0)).collect()
 }
 
 /// Clears the screen in the current background color. Not `CSI 2 J`: Rex frees every stored image on it, which kitty
@@ -437,12 +449,12 @@ pub const SYNC_END: &str = "\x1b[?2026l";
 /// The alternate screen, cleared, with no line wrap and no cursor, and mouse and key reports on. It saves the
 /// window title, which `title` then changes.
 pub fn enter(pixel_mouse: bool) -> String {
-    format!("\x1b[22;0t\x1b[?1049h\x1b[?7l\x1b[?25l\x1b[2J\x1b[H{MOUSE_ON}{KEYS_ON}{SCHEME_ON}{}", if pixel_mouse { PIXEL_MOUSE_ON } else { "" })
+    format!("\x1b[22;0t\x1b[?1049h\x1b[?7l\x1b[?25l\x1b[2J\x1b[H{MOUSE_ON}{KEYS_ON}{SCHEME_ON}{}{}", sys::SIZE_REPORTS_ON, if pixel_mouse { PIXEL_MOUSE_ON } else { "" })
 }
 
 /// Undoes `enter`. Rex keeps no saved titles, so an empty title first gives it back its own.
 pub fn leave() -> String {
-    format!("{MOUSE_OFF}{KEYS_OFF}{SCHEME_OFF}\x1b[0m\x1b[2J\x1b[?25h\x1b[?7h\x1b[?1049l\x1b]2;\x1b\\\x1b[23;0t")
+    format!("{MOUSE_OFF}{KEYS_OFF}{SCHEME_OFF}{}\x1b[0m\x1b[2J\x1b[?25h\x1b[?7h\x1b[?1049l\x1b]2;\x1b\\\x1b[23;0t", sys::SIZE_REPORTS_OFF)
 }
 
 /// Sets the window title, which terminals such as Rex show on the tab.
@@ -474,15 +486,14 @@ pub fn unlink(out: &mut String, (row, col): (u16, u16), n: u16) {
     out.extend(std::iter::repeat_n(' ', usize::from(n)));
 }
 
-pub fn on_panic_restore(saved: Option<libc::termios>) {
+pub fn on_panic_restore(saved: Option<Saved>) {
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        if let Ok(mut f) = OpenOptions::new().write(true).open("/dev/tty") {
-            let _ = f.write_all(leave().as_bytes());
-            let _ = f.flush();
+        if let Ok((input, mut out)) = sys::open() {
+            let _ = out.write_all(leave().as_bytes());
+            let _ = out.flush();
             if let Some(t) = saved {
-                // SAFETY: f is open for this call, and t is the termios tcgetattr filled in.
-                unsafe { libc::tcsetattr(f.as_raw_fd(), libc::TCSANOW, &t) };
+                sys::restore(&input, &out, &t);
             }
         }
         prev(info);
@@ -493,21 +504,6 @@ pub fn on_panic_restore(saved: Option<libc::termios>) {
 impl Drop for Tty {
     fn drop(&mut self) {
         self.restore();
-    }
-}
-
-pub fn readable(fd: i32, timeout: Duration) -> bool {
-    if fd < 0 || fd as usize >= libc::FD_SETSIZE {
-        return true;
-    }
-    let micros = timeout.as_micros().min(i32::MAX as u128) as i64;
-    let mut tv = libc::timeval { tv_sec: micros / 1_000_000, tv_usec: (micros % 1_000_000) as _ };
-    // SAFETY: fd_set is plain integers, so all zeros is valid, and fd < FD_SETSIZE (checked above) keeps FD_SET in bounds.
-    unsafe {
-        let mut set: libc::fd_set = std::mem::zeroed();
-        libc::FD_ZERO(&mut set);
-        libc::FD_SET(fd, &mut set);
-        libc::select(fd + 1, &mut set, std::ptr::null_mut(), std::ptr::null_mut(), &mut tv) > 0
     }
 }
 
@@ -666,6 +662,8 @@ pub enum Input {
     Gone(u32),
     Scheme(bool),
     Background(bool),
+    /// An in-band size report (mode 2048), which only Windows turns on.
+    Size(Size),
 }
 
 pub fn parse_keys(buf: &mut Vec<u8>, flush_esc: bool) -> Vec<Key> {
@@ -673,7 +671,7 @@ pub fn parse_keys(buf: &mut Vec<u8>, flush_esc: bool) -> Vec<Key> {
         .into_iter()
         .filter_map(|i| match i {
             Input::Key(k) => Some(k),
-            Input::Gone(_) | Input::Scheme(_) | Input::Background(_) => None,
+            Input::Gone(_) | Input::Scheme(_) | Input::Background(_) | Input::Size(_) => None,
         })
         .collect()
 }
@@ -720,6 +718,7 @@ pub fn parse_input(buf: &mut Vec<u8>, flush_esc: bool) -> Vec<Input> {
                     (b'~', "4" | "8") => keys.push(Input::Key(Key::End)),
                     (b'u', p) => keys.extend(csi_u(p).map(Input::Key)),
                     (b'n', p) => keys.extend(scheme(p).map(Input::Scheme)),
+                    (b't', p) => keys.extend(size_report(p).map(Input::Size)),
                     (b'M' | b'm', p) if p.starts_with('<') => {
                         let code: u32 = p[1..].split(';').next().and_then(|x| x.parse().ok()).unwrap_or(0);
                         let side = |(c, r)| if code & 1 == 0 { Key::WheelLeft(c, r) } else { Key::WheelRight(c, r) };
@@ -953,12 +952,13 @@ mod tests {
     }
 
     #[test]
-    fn readable_waits_for_input() {
-        let (r, mut w) = io::pipe().unwrap();
-        assert!(!readable(r.as_raw_fd(), Duration::from_millis(10)));
-        w.write_all(b"x").unwrap();
-        assert!(readable(r.as_raw_fd(), Duration::from_millis(10)));
-        assert!(readable(libc::FD_SETSIZE as i32 + 10, Duration::ZERO));
+    fn reads_in_band_size_reports() {
+        let mut b = b"\x1b[48;68;92;1292;828tj".to_vec();
+        let size = Size { cols: 92, rows: 68, xpix: 828, ypix: 1292 };
+        assert_eq!(parse_input(&mut b, true), vec![Input::Size(size), Input::Key(Key::Char('j'))]);
+        let replies = b"\x1b[?2048;2$y\x1b[48;24;80;384;640t\x1b[6;19;9t\x1b[48;68;92;1292;828t";
+        assert_eq!(size_reports(replies), vec![Size { cols: 80, rows: 24, xpix: 640, ypix: 384 }, size]);
+        assert_eq!(size_report("48;1;2;3"), None);
     }
 
     #[test]
