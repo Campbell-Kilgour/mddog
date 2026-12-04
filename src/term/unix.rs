@@ -84,6 +84,14 @@ fn readable_fd(fd: i32, timeout: Duration) -> bool {
     }
 }
 
+/// Reads what the tty has into `buf`. False at the end of input.
+pub fn read(input: &mut File, buf: &mut Vec<u8>) -> io::Result<bool> {
+    let mut chunk = [0u8; 4096];
+    let n = io::Read::read(input, &mut chunk)?;
+    buf.extend_from_slice(&chunk[..n]);
+    Ok(n > 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,12 +105,4 @@ mod tests {
         assert!(readable(&r, Duration::from_millis(10)));
         assert!(readable_fd(libc::FD_SETSIZE as i32 + 10, Duration::ZERO));
     }
-}
-
-/// Reads what the tty has into `buf`. False at the end of input.
-pub fn read(input: &mut File, buf: &mut Vec<u8>) -> io::Result<bool> {
-    let mut chunk = [0u8; 4096];
-    let n = io::Read::read(input, &mut chunk)?;
-    buf.extend_from_slice(&chunk[..n]);
-    Ok(n > 0)
 }
