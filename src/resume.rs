@@ -40,7 +40,7 @@ pub fn program_name() -> &'static str {
 /// `argv[0]` made absolute when it is a path, else `mdd`. Symlinks stay as given.
 pub fn program(arg0: Option<&OsStr>) -> String {
     match arg0.and_then(OsStr::to_str) {
-        Some(a) if a.contains('/') => std::path::absolute(a).ok().and_then(|p| p.into_os_string().into_string().ok()).unwrap_or_else(|| "mdd".into()),
+        Some(a) if a.contains(['/', std::path::MAIN_SEPARATOR]) => std::path::absolute(a).ok().and_then(|p| p.into_os_string().into_string().ok()).unwrap_or_else(|| "mdd".into()),
         _ => "mdd".into(),
     }
 }
@@ -142,6 +142,12 @@ mod tests {
         assert_eq!(program(Some(OsStr::new("./target/debug/mdd"))), cwd.join("target").join("debug").join("mdd").to_str().unwrap());
         #[cfg(unix)]
         assert_eq!(program(Some(OsStr::new("/opt/homebrew/bin/mdd"))), "/opt/homebrew/bin/mdd");
+        #[cfg(windows)]
+        {
+            assert_eq!(program(Some(OsStr::new(r"C:\tools\mdd.exe"))), r"C:\tools\mdd.exe");
+            assert_eq!(program(Some(OsStr::new(r".\target\debug\mdd.exe"))), cwd.join(r"target\debug\mdd.exe").to_str().unwrap());
+            assert_eq!(program(Some(OsStr::new("mdd.exe"))), "mdd");
+        }
     }
 
     fn scratch(name: &str) -> PathBuf {
