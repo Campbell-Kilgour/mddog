@@ -90,12 +90,10 @@ fn on_path(name: &str, path: &std::ffi::OsStr) -> bool {
     std::env::split_paths(path).any(|d| std::fs::metadata(d.join(name)).is_ok_and(|m| m.is_file() && std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0))
 }
 
-/// Windows runs a file by its extension: `name` as given, or with one from `PATHEXT`, such as `.exe`.
+/// Windows runs a file by its extension, from `PATHEXT`. `run_for` runs the file found here.
 #[cfg(windows)]
 fn on_path(name: &str, path: &std::ffi::OsStr) -> bool {
-    let exts = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
-    let names: Vec<String> = std::iter::once(name.to_string()).chain(exts.split(';').filter(|e| !e.is_empty()).map(|e| format!("{name}{e}"))).collect();
-    std::env::split_paths(path).any(|d| names.iter().any(|n| std::fs::metadata(d.join(n)).is_ok_and(|m| m.is_file())))
+    crate::which::find_in(name, path, &crate::which::pathext()).is_some()
 }
 
 /// Whether web and mail links are left to the terminal, through OSC 8, by `open_links`.
@@ -191,7 +189,11 @@ fn run_for(argv: &[String], limit: std::time::Duration, capture: bool) -> Result
         Some(f) => Stdio::from(f.try_clone().map_err(io)?),
         None => Stdio::null(),
     };
+    #[cfg(unix)]
     let mut command = Command::new(prog);
+    // By its full path, since `Command` alone finds only a `.exe`.
+    #[cfg(windows)]
+    let mut command = Command::new(crate::which::find(prog).map_or_else(|| prog.into(), PathBuf::into_os_string));
     // Its own process group, so a Ctrl-C at the terminal doesn't reach it.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);

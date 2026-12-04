@@ -29,3 +29,6 @@ pub mod trace;
 pub mod viewer;
 #[doc(hidden)]
 pub mod watch;
+#[cfg(windows)]
+#[doc(hidden)]
+pub mod which;

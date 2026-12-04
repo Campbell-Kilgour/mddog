@@ -119,9 +119,9 @@ The terminal layer. `term/mod.rs` sets raw mode on `/dev/tty`, probes the termin
 
 **Architecture invariant:** headless mode does not use `viewer`. It calls the `Engine` directly, as the viewer does, and takes the tile limits from `term::kitty`.
 
-### `src/watch.rs`, `src/editor.rs`, `src/error.rs`, `src/tmp.rs`, `src/sweep.rs`, `src/trace.rs`, `src/resume.rs`
+### `src/watch.rs`, `src/editor.rs`, `src/error.rs`, `src/tmp.rs`, `src/sweep.rs`, `src/trace.rs`, `src/resume.rs`, `src/which.rs`
 
-Small helpers. `watch` watches a file's folder, so a save done as write-then-rename still counts. `editor` runs `$EDITOR`. `error` turns an I/O error into a short message. `tmp` names and writes private temp files, and reads a temp name's pid back. `sweep` removes temp files that crashed or killed runs left behind, and prunes the remote image cache. `trace` writes the debug log that `MDDOG_TRACE` turns on. `resume` builds the OSC 7577 reports that tell the terminal how to reopen the file or file list shown, and holds the token `main` takes from the environment.
+Small helpers. `watch` watches a file's folder, so a save done as write-then-rename still counts. `editor` runs `$EDITOR`. `error` turns an I/O error into a short message. `tmp` names and writes private temp files, and reads a temp name's pid back. `sweep` removes temp files that crashed or killed runs left behind, and prunes the remote image cache. `trace` writes the debug log that `MDDOG_TRACE` turns on. `resume` builds the OSC 7577 reports that tell the terminal how to reopen the file or file list shown, and holds the token `main` takes from the environment. `which`, on Windows only, finds a program on `PATH` through `PATHEXT`, so the editor and the link opener run a `.cmd` or `.bat` by its full path, since `std::process::Command` finds only a `.exe`.
 
 ### `src/lib.rs`
 
