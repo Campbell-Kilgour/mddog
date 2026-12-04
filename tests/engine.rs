@@ -510,35 +510,50 @@ fn a_summary_label_toggles_even_with_a_link_inside() {
     assert_eq!(e.press(x, y), Press::Other);
 }
 
-#[test]
-fn a_label_on_a_target_cut_at_the_bottom_stays_in_view() {
-    let e = engine("[link](#a)\n");
-    let whole = e.targets(0.0, 100.0)[0];
-    let height = whole[1] + 3.0;
-    let cut = e.targets(0.0, height)[0];
-    let drawn = e.set_labels(&[(cut, "s".into(), 0)], 0.0, height);
-    let snap = e.snapshot(0.0, height, 2.0, |n| Some(vec![0u8; n])).unwrap();
-    let rows = snap.rgba.chunks(snap.width * 4).filter(|row| row.chunks(4).any(|p| p[0] > 240 && p[1] > 190 && p[2] < 140)).count();
-    assert!(rows as f64 >= 20.0, "only {rows} rows of the label show, {drawn:?}");
-}
-
-#[cfg(not(windows))]
 fn label_rows(e: &Engine, top: f64, height: f64) -> usize {
     let snap = e.snapshot(top, height, 2.0, |n| Some(vec![0u8; n])).expect("the snapshot fits in memory");
     snap.rgba.chunks(snap.width * 4).filter(|row| row.chunks(4).any(|p| p[0] > 240 && p[1] > 190 && p[2] < 140)).count()
 }
 
-// 20 rows is the label's height in the macOS and Linux fonts. In Windows fonts the whole label is 16 rows.
-#[cfg(not(windows))]
+/// Checks that the one label `set_labels` drew lies wholly in the view from `top`, and shows. `set_labels` returns
+/// the label's box with its 8 px blur on each side and its 3 px shadow below. The label's yellow is a gradient, so
+/// how many rows pass `label_rows` depends on the font and where the label lands in a pixel: it shows, but its
+/// row count is no measure of whether all of it does.
+fn assert_label_in_view(e: &Engine, drawn: &[[f64; 4]], top: f64, height: f64) {
+    let [b] = drawn else { panic!("one label, not {drawn:?}") };
+    let (y0, y1) = (b[1] + 8.0, b[1] + b[3] - 8.0 - 3.0);
+    assert!(y0 >= top - 0.01 && y1 <= top + height + 0.01, "the label spans {y0}..{y1}, outside the view {top}..{}", top + height);
+    assert!(label_rows(e, top, height) > 0, "the label is not drawn");
+}
+
+#[test]
+fn a_label_on_a_target_cut_at_the_bottom_stays_in_view() {
+    let e = engine(
+        "[link](#a)
+",
+    );
+    let whole = e.targets(0.0, 100.0)[0];
+    let height = whole[1] + 3.0;
+    let cut = e.targets(0.0, height)[0];
+    let drawn = e.set_labels(&[(cut, "s".into(), 0)], 0.0, height);
+    assert_label_in_view(&e, &drawn, 0.0, height);
+}
+
 #[test]
 fn a_label_on_a_target_cut_at_the_top_stays_in_view() {
-    let e = engine("[link](#a)\n\nmore text\n\nand more\n");
+    let e = engine(
+        "[link](#a)
+
+more text
+
+and more
+",
+    );
     let whole = e.targets(0.0, 100.0)[0];
     let top = whole[1] + whole[3] - 3.0;
     let cut = e.targets(top, 100.0)[0];
-    e.set_labels(&[(cut, "s".into(), 0)], top, 100.0);
-    let rows = label_rows(&e, top, 100.0);
-    assert!(rows >= 20, "only {rows} rows of the label show");
+    let drawn = e.set_labels(&[(cut, "s".into(), 0)], top, 100.0);
+    assert_label_in_view(&e, &drawn, top, 100.0);
 }
 
 #[test]
