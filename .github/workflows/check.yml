@@ -20,9 +20,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-24.04, ubuntu-24.04-arm]
+        os: [macos-latest, ubuntu-24.04, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -31,10 +34,15 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fontconfig fonts-noto-core fonts-noto-mono fonts-noto-color-emoji fonts-dejavu fonts-stix musl-tools
       - name: Install Claude Code for the plugin checks
+        if: runner.os != 'Windows'
         run: |
           curl -fsSL https://claude.ai/install.sh | bash -s "$(cat plugins/claude-code/claude-code-version)"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - run: ./check.sh
+      - if: runner.os != 'Windows'
+        run: ./check.sh
+      - name: Check without the plugin, which the other runners check
+        if: runner.os == 'Windows'
+        run: ./check.sh --no-plugin
       - name: Build the static binary that releases ship
         if: runner.os == 'Linux'
         run: |
