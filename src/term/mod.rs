@@ -6,7 +6,7 @@ mod unix;
 mod windows;
 
 use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
 use unicode_width::UnicodeWidthStr;
@@ -15,9 +15,9 @@ use unix as sys;
 #[cfg(windows)]
 use windows as sys;
 
-pub use sys::{Saved, TTY_IN, TTY_OUT, readable, remember_size, size_of};
+pub use sys::{Saved, TTY_IN, TTY_OUT, read, readable, remember_size, size_of};
 #[cfg(windows)]
-pub use windows::{ConsoleEvent, on_console_event};
+pub use windows::{ConsoleEvent, on_console_event, take_resize};
 
 /// Held for each whole write to the terminal, so writes from two threads never mix their bytes.
 pub static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -293,7 +293,6 @@ impl Tty {
     }
 
     pub fn read_timeout(&mut self, buf: &mut Vec<u8>, until: Instant, done: impl Fn(&[u8]) -> bool) {
-        let mut chunk = [0u8; 4096];
         while !done(buf) {
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
@@ -302,9 +301,8 @@ impl Tty {
             if !readable(&self.input, left) {
                 continue;
             }
-            match self.input.read(&mut chunk) {
-                Ok(n) if n > 0 => buf.extend_from_slice(&chunk[..n]),
-                _ => break,
+            if !read(&mut self.input, buf).unwrap_or(false) {
+                break;
             }
         }
     }

@@ -2425,7 +2425,6 @@ fn changed_rects(before: &[Rect], after: &[Rect]) -> Vec<Rect> {
 
 fn input_loop(mut input: std::fs::File, tx: Sender<Event>, paused: Arc<AtomicBool>, first: Vec<u8>) {
     let mut buf = first;
-    let mut chunk = [0u8; 1024];
     loop {
         if paused.load(Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(20));
@@ -2434,14 +2433,14 @@ fn input_loop(mut input: std::fs::File, tx: Sender<Event>, paused: Arc<AtomicBoo
         // A lone Esc is a key once no sequence follows it for 30 ms.
         let wait = if buf.last() == Some(&0x1b) { Duration::from_millis(30) } else { INPUT_POLL };
         let ready = term::readable(&input, wait);
-        if ready && !paused.load(Ordering::SeqCst) {
-            match std::io::Read::read(&mut input, &mut chunk) {
-                Ok(n) if n > 0 => buf.extend_from_slice(&chunk[..n]),
-                _ => {
-                    let _ = tx.send(Event::Quit);
-                    return;
-                }
-            }
+        // The classic console tells of a resize only through the console's own events, which `readable` reads.
+        #[cfg(windows)]
+        if term::take_resize() && tx.send(Event::Resize(Instant::now())).is_err() {
+            return;
+        }
+        if ready && !paused.load(Ordering::SeqCst) && !term::read(&mut input, &mut buf).unwrap_or(false) {
+            let _ = tx.send(Event::Quit);
+            return;
         }
         for input in term::parse_input(&mut buf, !ready) {
             let e = match input {
